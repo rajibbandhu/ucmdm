@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+
+  <!-- Google tag (gtag.js) -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-4JTMWXL54G"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-4JTMWXL54G');
+</script>
+
+
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Easy GPS Camera</title>
@@ -1041,6 +1053,16 @@ body {
   gap: 18px;
 }
 
+.settings-credit {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-hairline);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
 .settings-section {
   display: flex;
   flex-direction: column;
@@ -1254,7 +1276,7 @@ a:focus-visible,
 
       <!-- Minimal Floating Top Bar (Transparent) -->
       <header class="top-bar">
-        <span class="app-title">Easy GPS</span>
+        <span class="app-title">Easy GPS Camera</span>
         <div class="top-bar-actions">
           <button id="flashToolBtn" class="top-tool-btn" type="button" title="Flash: Off" aria-label="Toggle flash" aria-pressed="false">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1653,6 +1675,11 @@ a:focus-visible,
           </form>
         </section>
       </div>
+      <footer class="settings-credit" aria-label="Application credits">
+        Developed by Rajib Kumar Das<br />
+        Golakganj, Dhubri, Assam, India<br />
+        Version - 08122026-1
+      </footer>
     </div>
   </div>
 
