@@ -1,0 +1,4153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Easy GPS Camera</title>
+  <style>
+:root {
+  --bg-page: #050608;
+  --bg-shell: #090a0e;
+  --bg-surface: #12141b;
+  --bg-surface-hover: #1b1e28;
+  --bg-glass: rgba(12, 14, 20, 0.56);
+  --bg-glass-strong: rgba(15, 17, 24, 0.78);
+  --border-hairline: rgba(255, 255, 255, 0.11);
+  --border-subtle: rgba(255, 255, 255, 0.07);
+  --accent: #38bdf8;
+  --accent-solid: #0ea5e9;
+  --text-primary: #f8fafc;
+  --text-secondary: rgba(248, 250, 252, 0.72);
+  --text-muted: rgba(248, 250, 252, 0.48);
+  --success: #22c55e;
+  --warning: #f59e0b;
+  --danger: #ef4444;
+  --radius-shell: 28px;
+  --radius-card: 18px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+.app-shell {
+  width: 100%;
+  max-width: 460px;
+  height: 100dvh;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-shell);
+  overflow: hidden;
+}
+
+@media (min-width: 540px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: radial-gradient(circle at 50% 0%, #131926 0%, var(--bg-page) 70%);
+  }
+
+  .app-shell {
+    height: min(92dvh, 840px);
+    border-radius: var(--radius-shell);
+    border: 1px solid var(--border-hairline);
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.75);
+  }
+}
+
+/* Viewfinder */
+.viewfinder-wrapper {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background: #000000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.camera-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  transition: aspect-ratio 0.2s ease, height 0.2s ease;
+}
+
+.camera-stage.is-split {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.camera-pane {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: #000000;
+}
+
+.camera-stage.ratio-4-3 {
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 4 / 3;
+}
+
+.camera-stage.ratio-1-1 {
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 1 / 1;
+}
+
+.camera-stage.ratio-16-9 {
+  height: auto;
+  max-height: 100%;
+  aspect-ratio: 16 / 9;
+}
+
+#cameraVideo,
+#cameraVideoSecondary,
+#sampleImage,
+#demoCanvas,
+#demoCanvasSecondary {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+#cameraVideo.mirrored,
+#cameraVideoSecondary.mirrored {
+  transform: scaleX(-1);
+}
+
+.split-cam-badge {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  z-index: 6;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(9, 10, 14, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: rgba(248, 250, 252, 0.92);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  pointer-events: none;
+}
+
+.primary-pane .split-cam-badge {
+  top: calc(env(safe-area-inset-top, 0px) + 48px);
+}
+
+.flash-overlay {
+  position: absolute;
+  inset: 0;
+  background: #ffffff;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 30;
+  transition: opacity 0.2s ease-out;
+}
+
+.flash-overlay.active {
+  opacity: 0.85;
+  transition: none;
+}
+
+.countdown-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 4.5rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7);
+  pointer-events: none;
+}
+
+/* Viewfinder Grid */
+.viewfinder-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, 0.18) 33.333%, transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgba(255, 255, 255, 0.18) 66.666%, transparent calc(66.666% + 0.5px)),
+    linear-gradient(to bottom, transparent calc(33.333% - 0.5px), rgba(255, 255, 255, 0.18) 33.333%, transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgba(255, 255, 255, 0.18) 66.666%, transparent calc(66.666% + 0.5px));
+}
+
+/* Minimal Floating Top Bar (Transparent) */
+.top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 14px 12px;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.top-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.app-title {
+  font-size: 0.96rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.95);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+
+.top-tool-btn,
+.top-icon-btn {
+  position: relative;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.25);
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+
+.top-icon-btn {
+  width: 32px;
+  padding: 0;
+}
+
+.top-tool-btn:hover,
+.top-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.top-tool-btn:active,
+.top-icon-btn:active {
+  transform: scale(0.92);
+}
+
+.top-tool-btn.is-active {
+  color: #facc15;
+}
+
+#gridToolBtn.is-active,
+#timerToolBtn.is-active {
+  color: var(--accent);
+}
+
+.top-ratio-btn {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 0 8px;
+}
+
+.tool-mini-badge {
+  position: absolute;
+  bottom: 1px;
+  right: 0;
+  font-size: 0.56rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+}
+
+/* Camera Fallback Overlay */
+.camera-fallback {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: radial-gradient(circle at 50% 40%, #141824 0%, #07080c 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+.fallback-card {
+  width: 100%;
+  max-width: 320px;
+  padding: 28px 22px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-hairline);
+  text-align: center;
+}
+
+.fallback-icon {
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fallback-card h2 {
+  margin: 0 0 8px;
+  font-size: 1.08rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.fallback-card p {
+  margin: 0 0 20px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.fallback-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fallback-secondary-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* Minimal Frosted GPS Overlay Card */
+.gps-overlay-card {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 12;
+  padding: 10px 12px;
+  border-radius: var(--radius-card);
+  background: rgba(0, 0, 0, var(--gps-card-bg-opacity, 0.5));
+  border: 1px solid var(--border-hairline);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  user-select: none;
+}
+
+.gps-map-box {
+  flex: 0 0 70px;
+  width: 70px;
+  height: 70px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #0f141e;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+
+#gpsMiniMapCanvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.gps-details-col {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.gps-overlay-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.gps-address-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pin-icon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.gps-address {
+  margin: 0;
+  font-size: 0.83rem;
+  font-weight: 500;
+  line-height: 1.35;
+  color: var(--text-primary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.gps-accuracy-badge {
+  flex: 0 0 auto;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.gps-accuracy-badge:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.gps-accuracy-badge:active {
+  transform: scale(0.95);
+}
+
+.gps-meta-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.gps-meta-sep {
+  opacity: 0.45;
+}
+
+.gps-note-line {
+  margin: 6px 0 0;
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Toast Notification & Recording Badge */
+.recording-badge {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 17, 24, 0.8);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  color: #ffffff;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.recording-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  animation: rec-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes rec-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.toast {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 25;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(15, 17, 24, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-hairline);
+  color: var(--text-primary);
+  font-size: 0.76rem;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+/* Minimal Bottom Camera Dock */
+.bottom-bar {
+  flex: 0 0 auto;
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 12px);
+  background: var(--bg-shell);
+  border-top: 1px solid var(--border-subtle);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+  gap: 10px;
+}
+
+.bottom-left-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  justify-self: start;
+}
+
+.capture-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  justify-self: center;
+}
+
+.bottom-right-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  justify-self: end;
+}
+
+.split-btn.is-active .dock-icon-circle {
+  background: rgba(56, 189, 248, 0.22);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: var(--accent);
+}
+
+.split-btn.is-active .dock-label {
+  color: var(--accent);
+}
+
+@media (max-width: 400px) {
+  .bottom-bar {
+    padding: 10px 10px calc(env(safe-area-inset-bottom, 0px) + 10px);
+    gap: 6px;
+  }
+
+  .bottom-left-group,
+  .capture-group,
+  .bottom-right-group {
+    gap: 8px;
+  }
+}
+
+.dock-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.12s ease;
+}
+
+.dock-btn:active {
+  transform: scale(0.92);
+}
+
+.dock-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.dock-icon-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-primary);
+  transition: background 0.15s ease;
+}
+
+.dock-btn:hover .dock-icon-circle {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.preview-thumb-box {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--border-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.dock-btn:hover .preview-thumb-box {
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+#previewThumb {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.photo-count-badge {
+  position: absolute;
+  bottom: 3px;
+  right: 3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dock-label {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
+/* Iconic Circular Shutter & Video Record Buttons */
+.capture-btn {
+  width: 60px;
+  height: 60px;
+  padding: 4px;
+  border-radius: 50%;
+  border: 2.5px solid #ffffff;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.12s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.capture-inner-ring {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--bg-shell);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, border-radius 0.18s ease, background 0.15s ease;
+}
+
+.capture-ring-icon {
+  display: block;
+  pointer-events: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.capture-btn:hover .capture-inner-ring {
+  background: #e2e8f0;
+}
+
+.capture-btn:active {
+  transform: scale(0.95);
+}
+
+.capture-btn:active .capture-inner-ring {
+  transform: scale(0.88);
+}
+
+.record-btn {
+  border-color: rgba(255, 255, 255, 0.88);
+}
+
+.record-btn .capture-inner-ring {
+  background: var(--danger);
+  color: #ffffff;
+}
+
+.record-btn:hover .capture-inner-ring {
+  background: #f87171;
+}
+
+.record-btn.is-recording {
+  border-color: var(--danger);
+}
+
+.record-btn.is-recording .capture-inner-ring {
+  background: var(--danger);
+  border-radius: 9px;
+  transform: scale(0.54);
+}
+
+.record-btn.is-recording .capture-ring-icon {
+  opacity: 0;
+  transform: scale(0.6);
+}
+
+/* Shared Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease, opacity 0.15s ease;
+}
+
+.btn:active {
+  transform: scale(0.97);
+}
+
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: #ffffff;
+  color: #090a0e;
+}
+
+.btn-primary:hover {
+  background: #e2e8f0;
+}
+
+.btn-secondary {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+.btn-secondary:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.btn-danger {
+  background: rgba(239, 68, 68, 0.16);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.28);
+}
+
+.btn-danger:hover {
+  background: rgba(239, 68, 68, 0.25);
+}
+
+.btn-icon-pill {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  border-color: var(--border-subtle);
+}
+
+/* Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 440px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 24px;
+  padding: 20px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.modal-card::-webkit-scrollbar {
+  width: 6px;
+}
+
+.modal-card::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.modal-card::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 999px;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.icon-close-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  font-size: 1.2rem;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.icon-close-btn:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--text-primary);
+}
+
+.preview-empty {
+  padding: 36px 16px;
+  text-align: center;
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+}
+
+.preview-stage {
+  border-radius: 16px;
+  overflow: hidden;
+  background: #000000;
+  border: 1px solid var(--border-subtle);
+  margin-bottom: 12px;
+}
+
+#modalPreviewImage,
+#modalPreviewVideo {
+  width: 100%;
+  max-height: 54dvh;
+  object-fit: contain;
+  display: block;
+}
+
+.preview-info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 14px;
+}
+
+.preview-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.preview-nav-actions,
+.preview-primary-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.location-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.location-status-box {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.82rem;
+}
+
+.status-row {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+.status-key {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.location-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.manual-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.manual-form h3 {
+  margin: 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+}
+
+.field-label input {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--border-hairline);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.field-label input:focus {
+  border-color: var(--accent);
+}
+
+.coord-inputs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.manual-form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.btn-sm {
+  padding: 7px 12px;
+  font-size: 0.78rem;
+}
+
+.settings-modal-card {
+  max-width: 440px;
+}
+
+.settings-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-section-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.settings-control-block {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.settings-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.settings-sub-row + .settings-sub-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-sub-label {
+  font-size: 0.84rem;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.segmented-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--border-subtle);
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.seg-btn:hover {
+  color: var(--text-primary);
+}
+
+.seg-btn.is-active {
+  background: #ffffff;
+  color: #090a0e;
+}
+
+.settings-location-form {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-reset-btn {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.settings-list {
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 14px;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.toggle-row + .toggle-row,
+.toggle-row + .slider-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settings-help {
+  margin: 0;
+  padding: 0 14px 12px;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 14px;
+  font-size: 0.86rem;
+  color: var(--text-primary);
+}
+
+.slider-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.slider-value {
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+
+.range-input {
+  width: 100%;
+  accent-color: var(--accent-solid);
+  cursor: pointer;
+  margin: 0;
+}
+
+.toggle-input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 42px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  cursor: pointer;
+  transition: background 0.18s ease;
+  flex: 0 0 auto;
+}
+
+.toggle-input::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #ffffff;
+  transition: transform 0.18s ease;
+}
+
+.toggle-input:checked {
+  background: var(--accent-solid);
+}
+
+.toggle-input:checked::after {
+  transform: translateX(18px);
+}
+
+button:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Main Camera Viewfinder Area -->
+    <main class="viewfinder-wrapper">
+      <div id="cameraStage" class="camera-stage">
+        <div class="camera-pane primary-pane">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <img id="sampleImage" alt="Fallback viewfinder scene" hidden />
+          <canvas id="demoCanvas" hidden></canvas>
+          <span id="primaryCamBadge" class="split-cam-badge" hidden>CAM 1</span>
+        </div>
+        <div id="secondaryPane" class="camera-pane secondary-pane" hidden>
+          <video id="cameraVideoSecondary" autoplay playsinline muted hidden></video>
+          <canvas id="demoCanvasSecondary" hidden></canvas>
+          <span id="secondaryCamBadge" class="split-cam-badge">CAM 2</span>
+        </div>
+        <div id="viewfinderGrid" class="viewfinder-grid" aria-hidden="true" hidden></div>
+      </div>
+
+      <div id="flashOverlay" class="flash-overlay" aria-hidden="true"></div>
+      <div id="countdownOverlay" class="countdown-overlay" aria-live="assertive" hidden></div>
+      <div id="recordingBadge" class="recording-badge" aria-live="polite" hidden>
+        <span class="recording-dot" aria-hidden="true"></span>
+        <span id="recordingTimer">00:00</span>
+      </div>
+
+      <!-- Minimal Floating Top Bar (Transparent) -->
+      <header class="top-bar">
+        <span class="app-title">Easy GPS</span>
+        <div class="top-bar-actions">
+          <button id="flashToolBtn" class="top-tool-btn" type="button" title="Flash: Off" aria-label="Toggle flash" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+            </svg>
+          </button>
+
+          <button id="ratioToolBtn" class="top-tool-btn top-ratio-btn" type="button" title="Screen ratio: Full" aria-label="Screen ratio">
+            <span id="ratioToolLabel">Full</span>
+          </button>
+
+          <button id="timerToolBtn" class="top-tool-btn" type="button" title="Timer: Off" aria-label="Toggle timer">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="13" r="8" />
+              <path d="M12 9v4l2 2" />
+              <path d="M9 2h6" />
+            </svg>
+            <span id="timerToolBadge" class="tool-mini-badge" hidden>3s</span>
+          </button>
+
+          <button id="gridToolBtn" class="top-tool-btn" type="button" title="Grid lines" aria-label="Toggle grid lines" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+              <line x1="15" y1="3" x2="15" y2="21" />
+              <line x1="3" y1="9" x2="21" y2="9" />
+              <line x1="3" y1="15" x2="21" y2="15" />
+            </svg>
+          </button>
+
+          <button id="settingsBtn" class="top-icon-btn" type="button" title="Settings" aria-label="Settings">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Camera Fallback / Permission Overlay -->
+      <div id="cameraFallback" class="camera-fallback" hidden>
+        <div class="fallback-card">
+          <div class="fallback-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+              <circle cx="12" cy="13" r="4" />
+            </svg>
+          </div>
+          <h2>Camera Access</h2>
+          <p id="cameraStatusText">Allow camera permission to start taking GPS-stamped photos, or test with Demo Mode.</p>
+          <div class="fallback-actions">
+            <button id="retryCameraBtn" class="btn btn-primary" type="button">Allow Camera</button>
+            <div class="fallback-secondary-row">
+              <button id="demoModeBtn" class="btn btn-secondary" type="button">Demo Mode</button>
+              <button id="uploadPhotoBtn" class="btn btn-secondary" type="button">Upload Photo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Minimal Frosted GPS Overlay Card -->
+      <section id="gpsOverlayCard" class="gps-overlay-card" aria-label="Live GPS Location details">
+        <div class="gps-map-box" aria-hidden="true">
+          <canvas id="gpsMiniMapCanvas" width="144" height="144"></canvas>
+        </div>
+
+        <div class="gps-details-col">
+          <div class="gps-overlay-top">
+            <div class="gps-address-row">
+              <svg class="pin-icon" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z" />
+              </svg>
+              <p id="gpsAddress" class="gps-address">Acquiring satellite fix &amp; address...</p>
+            </div>
+            <span id="gpsAccuracyBadge" class="gps-accuracy-badge" role="button" tabindex="0" aria-label="Open Location and Stamp settings" title="Open Location &amp; Stamp">Locating...</span>
+          </div>
+
+          <div class="gps-meta-grid">
+            <span id="gpsCoords" class="gps-meta-item">Lat: --.------  Lon: --.------</span>
+            <span class="gps-meta-sep" aria-hidden="true">&middot;</span>
+            <span id="gpsExtra" class="gps-meta-item">Alt: --</span>
+            <span class="gps-meta-sep" aria-hidden="true">&middot;</span>
+            <span id="gpsTimestamp" class="gps-meta-item">--</span>
+          </div>
+          <p id="gpsCustomNotePreview" class="gps-note-line" hidden></p>
+        </div>
+      </section>
+
+      <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+    </main>
+
+    <!-- Minimal Bottom Camera Dock -->
+    <footer class="bottom-bar">
+      <div class="bottom-left-group">
+        <button id="previewBtn" class="dock-btn preview-btn" type="button" title="Preview captured photos" aria-label="Preview captured photos">
+          <div class="preview-thumb-box">
+            <img id="previewThumb" alt="Last captured photo" hidden />
+            <svg id="previewPlaceholderIcon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="4" ry="4" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <polyline points="21 15 16 10 5 21" />
+            </svg>
+            <span id="photoCountBadge" class="photo-count-badge" hidden>0</span>
+          </div>
+        </button>
+
+        <button id="shareBtn" class="dock-btn share-btn" type="button" title="Share latest photo" aria-label="Share latest photo">
+          <div class="dock-icon-circle">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" />
+              <circle cx="6" cy="12" r="3" />
+              <circle cx="18" cy="19" r="3" />
+              <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+              <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+            </svg>
+          </div>
+          <span class="dock-label">Share</span>
+        </button>
+      </div>
+
+      <!-- Center Photo & Video Capture Buttons -->
+      <div class="capture-group">
+        <div class="dock-btn">
+          <button id="captureBtn" class="capture-btn" type="button" title="Capture GPS stamped photo" aria-label="Capture photo">
+            <span class="capture-inner-ring">
+              <svg class="capture-ring-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                <circle cx="12" cy="13" r="4" />
+              </svg>
+            </span>
+          </button>
+          <span class="dock-label">Photo</span>
+        </div>
+
+        <div class="dock-btn">
+          <button id="recordVideoBtn" class="capture-btn record-btn" type="button" title="Record GPS stamped video" aria-label="Record video">
+            <span class="capture-inner-ring">
+              <svg class="capture-ring-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="23 7 16 12 23 17 23 7" />
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
+              </svg>
+            </span>
+          </button>
+          <span id="recordVideoLabel" class="dock-label">Video</span>
+        </div>
+      </div>
+
+      <!-- Right Split & Switch Camera Buttons -->
+      <div class="bottom-right-group">
+        <button id="splitCameraBtn" class="dock-btn split-btn" type="button" title="Open both cameras in split screen view" aria-label="Split screen dual camera" aria-pressed="false">
+          <div class="dock-icon-circle">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="18" height="18" rx="3" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+            </svg>
+          </div>
+          <span class="dock-label">Split</span>
+        </button>
+
+        <button id="switchCameraBtn" class="dock-btn switch-btn" type="button" title="Switch front / rear camera" aria-label="Switch camera">
+          <div class="dock-icon-circle">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M23 4v6h-6" />
+              <path d="M1 20v-6h6" />
+              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+            </svg>
+          </div>
+          <span class="dock-label">Flip</span>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <input type="file" id="photoUploadInput" accept="image/*" hidden />
+  <canvas id="captureCanvas" hidden></canvas>
+  <canvas id="videoRecordCanvas" hidden></canvas>
+
+  <!-- Preview & Gallery Modal -->
+  <div id="previewModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="previewModalTitle" hidden>
+    <div class="modal-card preview-modal-card">
+      <div class="modal-header">
+        <h2 id="previewModalTitle">Media</h2>
+        <button id="closePreviewModalBtn" class="icon-close-btn" type="button" aria-label="Close preview">&times;</button>
+      </div>
+
+      <div id="previewEmptyState" class="preview-empty" hidden>
+        <p>No photos or videos yet. Tap Photo or Video to capture with a GPS stamp.</p>
+      </div>
+
+      <div id="previewBody" class="preview-body">
+        <div class="preview-stage">
+          <img id="modalPreviewImage" alt="Captured GPS photo preview" />
+          <video id="modalPreviewVideo" controls playsinline hidden></video>
+        </div>
+        <div class="preview-info-row">
+          <span id="modalPhotoCounter">1 / 1</span>
+          <span id="modalPhotoMeta"></span>
+        </div>
+        <div class="preview-actions-bar">
+          <div class="preview-nav-actions">
+            <button id="prevPhotoBtn" class="btn btn-icon-pill" type="button" aria-label="Previous photo">&larr;</button>
+            <button id="nextPhotoBtn" class="btn btn-icon-pill" type="button" aria-label="Next photo">&rarr;</button>
+          </div>
+          <div class="preview-primary-actions">
+            <button id="downloadPhotoBtn" class="btn btn-primary" type="button">Download</button>
+            <button id="modalShareBtn" class="btn btn-secondary" type="button">Share</button>
+            <button id="deletePhotoBtn" class="btn btn-danger" type="button">Delete</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Location Details & Manual Override Modal -->
+  <div id="locationModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="locationModalTitle" hidden>
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="locationModalTitle">Location &amp; Stamp</h2>
+        <button id="closeLocationModalBtn" class="icon-close-btn" type="button" aria-label="Close location settings">&times;</button>
+      </div>
+
+      <div class="location-modal-body">
+        <div class="location-status-box">
+          <div class="status-row"><span class="status-key">Status</span><span id="modalGpsStatus">Initializing...</span></div>
+          <div class="status-row"><span class="status-key">Coords</span><span id="modalGpsCoords">--</span></div>
+          <div class="status-row"><span class="status-key">Address</span><span id="modalGpsAddress">--</span></div>
+        </div>
+
+        <div class="location-quick-actions">
+          <button id="refreshGpsBtn" class="btn btn-primary" type="button">Refresh GPS</button>
+          <button id="copyCoordsBtn" class="btn btn-secondary" type="button">Copy</button>
+          <a id="openMapsLink" class="btn btn-secondary" href="https://maps.google.com" target="_blank" rel="noopener noreferrer">Maps</a>
+        </div>
+
+        <form id="manualLocationForm" class="manual-form">
+          <h3>Custom Note &amp; Manual Override</h3>
+          <label class="field-label">
+            Note / Project Tag
+            <input id="customNoteInput" type="text" maxlength="80" placeholder="e.g. Site Inspection - Gate 3" />
+          </label>
+          <div class="coord-inputs">
+            <label class="field-label">
+              Latitude
+              <input id="manualLatInput" type="number" step="any" min="-90" max="90" placeholder="22.572646" />
+            </label>
+            <label class="field-label">
+              Longitude
+              <input id="manualLonInput" type="number" step="any" min="-180" max="180" placeholder="88.363895" />
+            </label>
+          </div>
+          <label class="field-label">
+            Address Label (optional)
+            <input id="manualAddressInput" type="text" maxlength="120" placeholder="Auto-lookup if blank" />
+          </label>
+          <div class="manual-form-actions">
+            <button type="submit" class="btn btn-primary">Apply</button>
+            <button id="clearManualBtn" type="button" class="btn btn-secondary">Use Live GPS</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle" hidden>
+    <div class="modal-card settings-modal-card">
+      <div class="modal-header">
+        <h2 id="settingsModalTitle">Settings</h2>
+        <button id="closeSettingsModalBtn" class="icon-close-btn" type="button" aria-label="Close settings">&times;</button>
+      </div>
+
+      <div class="settings-modal-body">
+        <!-- Camera Settings -->
+        <section class="settings-section" aria-label="Camera settings">
+          <span class="settings-section-label">Camera</span>
+
+          <div class="settings-control-block">
+            <div class="settings-sub-row">
+              <span class="settings-sub-label">Source</span>
+              <div class="segmented-group" role="group" aria-label="Camera source">
+                <button id="settingsLiveCameraBtn" class="seg-btn" type="button">Live</button>
+                <button id="settingsDemoBtn" class="seg-btn" type="button">Demo</button>
+                <button id="settingsUploadBtn" class="seg-btn" type="button">Upload</button>
+              </div>
+            </div>
+
+            <div class="settings-sub-row">
+              <span class="settings-sub-label">Aspect Ratio</span>
+              <div id="settingsRatioGroup" class="segmented-group" role="group" aria-label="Aspect ratio">
+                <button class="seg-btn" type="button" data-setting-ratio="full">Full</button>
+                <button class="seg-btn" type="button" data-setting-ratio="4:3">4:3</button>
+                <button class="seg-btn" type="button" data-setting-ratio="1:1">1:1</button>
+                <button class="seg-btn" type="button" data-setting-ratio="16:9">16:9</button>
+              </div>
+            </div>
+
+            <div class="settings-sub-row">
+              <span class="settings-sub-label">Timer</span>
+              <div id="settingsTimerGroup" class="segmented-group" role="group" aria-label="Self timer">
+                <button class="seg-btn" type="button" data-setting-timer="0">Off</button>
+                <button class="seg-btn" type="button" data-setting-timer="3">3s</button>
+                <button class="seg-btn" type="button" data-setting-timer="10">10s</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="settings-list">
+            <label class="toggle-row">
+              <span>Split Screen (Dual Camera)</span>
+              <input id="toggleSplitView" class="toggle-input" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Flash / Torch</span>
+              <input id="toggleFlash" class="toggle-input" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Grid Lines</span>
+              <input id="toggleGrid" class="toggle-input" type="checkbox" />
+            </label>
+            <label class="toggle-row">
+              <span>Shutter Sound</span>
+              <input id="toggleSound" class="toggle-input" type="checkbox" checked />
+            </label>
+            <label class="toggle-row">
+              <span>Microphone Audio in Videos</span>
+              <input id="toggleVideoAudio" class="toggle-input" type="checkbox" aria-describedby="videoAudioHelp" />
+            </label>
+            <p id="videoAudioHelp" class="settings-help">
+              Off by default. When enabled, microphone access is requested only when recording starts.
+            </p>
+          </div>
+        </section>
+
+        <!-- GPS Stamp & Overlay Settings -->
+        <section class="settings-section" aria-label="Stamp and overlay settings">
+          <span class="settings-section-label">GPS Stamp &amp; Overlay</span>
+          <div class="settings-list">
+            <label class="toggle-row">
+              <span>GPS Stamp on Media</span>
+              <input id="toggleGpsStamp" class="toggle-input" type="checkbox" checked />
+            </label>
+            <label class="toggle-row">
+              <span>Mini-Map Preview</span>
+              <input id="toggleMiniMap" class="toggle-input" type="checkbox" checked />
+            </label>
+            <div class="slider-row">
+              <div class="slider-header">
+                <label for="overlayBgOpacityRange">Card Background Opacity</label>
+                <span id="overlayOpacityValue" class="slider-value">0.50</span>
+              </div>
+              <input id="overlayBgOpacityRange" class="range-input" type="range" min="0" max="1" step="0.05" value="0.5" aria-label="GPS overlay card background opacity" />
+            </div>
+          </div>
+        </section>
+
+        <!-- Location & Note Settings -->
+        <section class="settings-section" aria-label="Location and note settings">
+          <span class="settings-section-label">Location &amp; Note</span>
+
+          <div class="location-status-box">
+            <div class="status-row"><span class="status-key">Status</span><span id="settingsGpsStatus">Initializing...</span></div>
+            <div class="status-row"><span class="status-key">Coords</span><span id="settingsGpsCoords">--</span></div>
+            <div class="status-row"><span class="status-key">Address</span><span id="settingsGpsAddress">--</span></div>
+          </div>
+
+          <div class="location-quick-actions">
+            <button id="settingsRefreshGpsBtn" class="btn btn-primary btn-sm" type="button">Refresh GPS</button>
+            <button id="settingsCopyCoordsBtn" class="btn btn-secondary btn-sm" type="button">Copy</button>
+            <a id="settingsMapsLink" class="btn btn-secondary btn-sm" href="https://maps.google.com" target="_blank" rel="noopener noreferrer">Maps</a>
+          </div>
+
+          <form id="settingsLocationForm" class="manual-form settings-location-form">
+            <label class="field-label">
+              Note / Project Tag
+              <input id="settingsNoteInput" type="text" maxlength="80" placeholder="e.g. Site Inspection - Gate 3" />
+            </label>
+            <div class="coord-inputs">
+              <label class="field-label">
+                Latitude
+                <input id="settingsLatInput" type="number" step="any" min="-90" max="90" placeholder="22.572646" />
+              </label>
+              <label class="field-label">
+                Longitude
+                <input id="settingsLonInput" type="number" step="any" min="-180" max="180" placeholder="88.363895" />
+              </label>
+            </div>
+            <label class="field-label">
+              Address Label (optional)
+              <input id="settingsAddressInput" type="text" maxlength="120" placeholder="Auto-lookup if blank" />
+            </label>
+            <div class="manual-form-actions">
+              <button type="submit" class="btn btn-primary btn-sm">Apply</button>
+              <button id="settingsUseLiveGpsBtn" type="button" class="btn btn-secondary btn-sm">Use Live GPS</button>
+              <button id="resetSettingsBtn" type="button" class="btn btn-secondary btn-sm settings-reset-btn">Reset Defaults</button>
+            </div>
+          </form>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script>
+(() => {
+  "use strict";
+
+  const DB_NAME = "easy_gps_camera_db";
+  const DB_STORE = "photos";
+  const DB_VERSION = 1;
+
+  const elements = {
+    cameraStage: document.getElementById("cameraStage"),
+    cameraVideo: document.getElementById("cameraVideo"),
+    cameraVideoSecondary: document.getElementById("cameraVideoSecondary"),
+    sampleImage: document.getElementById("sampleImage"),
+    demoCanvas: document.getElementById("demoCanvas"),
+    demoCanvasSecondary: document.getElementById("demoCanvasSecondary"),
+    secondaryPane: document.getElementById("secondaryPane"),
+    primaryCamBadge: document.getElementById("primaryCamBadge"),
+    secondaryCamBadge: document.getElementById("secondaryCamBadge"),
+    viewfinderGrid: document.getElementById("viewfinderGrid"),
+    flashOverlay: document.getElementById("flashOverlay"),
+    countdownOverlay: document.getElementById("countdownOverlay"),
+    cameraFallback: document.getElementById("cameraFallback"),
+    cameraStatusText: document.getElementById("cameraStatusText"),
+    retryCameraBtn: document.getElementById("retryCameraBtn"),
+    demoModeBtn: document.getElementById("demoModeBtn"),
+    uploadPhotoBtn: document.getElementById("uploadPhotoBtn"),
+    photoUploadInput: document.getElementById("photoUploadInput"),
+    captureCanvas: document.getElementById("captureCanvas"),
+    videoRecordCanvas: document.getElementById("videoRecordCanvas"),
+    recordingBadge: document.getElementById("recordingBadge"),
+    recordingTimer: document.getElementById("recordingTimer"),
+
+    gpsOverlayCard: document.getElementById("gpsOverlayCard"),
+    gpsMiniMapCanvas: document.getElementById("gpsMiniMapCanvas"),
+    gpsAccuracyBadge: document.getElementById("gpsAccuracyBadge"),
+    gpsAddress: document.getElementById("gpsAddress"),
+    gpsCoords: document.getElementById("gpsCoords"),
+    gpsExtra: document.getElementById("gpsExtra"),
+    gpsTimestamp: document.getElementById("gpsTimestamp"),
+    gpsCustomNotePreview: document.getElementById("gpsCustomNotePreview"),
+
+    previewBtn: document.getElementById("previewBtn"),
+    previewThumb: document.getElementById("previewThumb"),
+    previewPlaceholderIcon: document.getElementById("previewPlaceholderIcon"),
+    photoCountBadge: document.getElementById("photoCountBadge"),
+    shareBtn: document.getElementById("shareBtn"),
+    captureBtn: document.getElementById("captureBtn"),
+    recordVideoBtn: document.getElementById("recordVideoBtn"),
+    recordVideoLabel: document.getElementById("recordVideoLabel"),
+    splitCameraBtn: document.getElementById("splitCameraBtn"),
+    switchCameraBtn: document.getElementById("switchCameraBtn"),
+    toast: document.getElementById("toast"),
+
+    previewModal: document.getElementById("previewModal"),
+    closePreviewModalBtn: document.getElementById("closePreviewModalBtn"),
+    previewEmptyState: document.getElementById("previewEmptyState"),
+    previewBody: document.getElementById("previewBody"),
+    modalPreviewImage: document.getElementById("modalPreviewImage"),
+    modalPreviewVideo: document.getElementById("modalPreviewVideo"),
+    modalPhotoCounter: document.getElementById("modalPhotoCounter"),
+    modalPhotoMeta: document.getElementById("modalPhotoMeta"),
+    prevPhotoBtn: document.getElementById("prevPhotoBtn"),
+    nextPhotoBtn: document.getElementById("nextPhotoBtn"),
+    downloadPhotoBtn: document.getElementById("downloadPhotoBtn"),
+    modalShareBtn: document.getElementById("modalShareBtn"),
+    deletePhotoBtn: document.getElementById("deletePhotoBtn"),
+
+    locationModal: document.getElementById("locationModal"),
+    closeLocationModalBtn: document.getElementById("closeLocationModalBtn"),
+    modalGpsStatus: document.getElementById("modalGpsStatus"),
+    modalGpsCoords: document.getElementById("modalGpsCoords"),
+    modalGpsAddress: document.getElementById("modalGpsAddress"),
+    refreshGpsBtn: document.getElementById("refreshGpsBtn"),
+    copyCoordsBtn: document.getElementById("copyCoordsBtn"),
+    openMapsLink: document.getElementById("openMapsLink"),
+    manualLocationForm: document.getElementById("manualLocationForm"),
+    customNoteInput: document.getElementById("customNoteInput"),
+    manualLatInput: document.getElementById("manualLatInput"),
+    manualLonInput: document.getElementById("manualLonInput"),
+    manualAddressInput: document.getElementById("manualAddressInput"),
+    clearManualBtn: document.getElementById("clearManualBtn"),
+
+    settingsBtn: document.getElementById("settingsBtn"),
+    flashToolBtn: document.getElementById("flashToolBtn"),
+    ratioToolBtn: document.getElementById("ratioToolBtn"),
+    ratioToolLabel: document.getElementById("ratioToolLabel"),
+    timerToolBtn: document.getElementById("timerToolBtn"),
+    timerToolBadge: document.getElementById("timerToolBadge"),
+    gridToolBtn: document.getElementById("gridToolBtn"),
+    settingsModal: document.getElementById("settingsModal"),
+    closeSettingsModalBtn: document.getElementById("closeSettingsModalBtn"),
+    settingsLiveCameraBtn: document.getElementById("settingsLiveCameraBtn"),
+    settingsDemoBtn: document.getElementById("settingsDemoBtn"),
+    settingsUploadBtn: document.getElementById("settingsUploadBtn"),
+    settingsRatioGroup: document.getElementById("settingsRatioGroup"),
+    settingsTimerGroup: document.getElementById("settingsTimerGroup"),
+    toggleSplitView: document.getElementById("toggleSplitView"),
+    toggleFlash: document.getElementById("toggleFlash"),
+    toggleGpsStamp: document.getElementById("toggleGpsStamp"),
+    toggleMiniMap: document.getElementById("toggleMiniMap"),
+    overlayBgOpacityRange: document.getElementById("overlayBgOpacityRange"),
+    overlayOpacityValue: document.getElementById("overlayOpacityValue"),
+    toggleGrid: document.getElementById("toggleGrid"),
+    toggleSound: document.getElementById("toggleSound"),
+    toggleVideoAudio: document.getElementById("toggleVideoAudio"),
+    settingsGpsStatus: document.getElementById("settingsGpsStatus"),
+    settingsGpsCoords: document.getElementById("settingsGpsCoords"),
+    settingsGpsAddress: document.getElementById("settingsGpsAddress"),
+    settingsRefreshGpsBtn: document.getElementById("settingsRefreshGpsBtn"),
+    settingsCopyCoordsBtn: document.getElementById("settingsCopyCoordsBtn"),
+    settingsMapsLink: document.getElementById("settingsMapsLink"),
+    settingsLocationForm: document.getElementById("settingsLocationForm"),
+    settingsNoteInput: document.getElementById("settingsNoteInput"),
+    settingsLatInput: document.getElementById("settingsLatInput"),
+    settingsLonInput: document.getElementById("settingsLonInput"),
+    settingsAddressInput: document.getElementById("settingsAddressInput"),
+    settingsUseLiveGpsBtn: document.getElementById("settingsUseLiveGpsBtn"),
+    resetSettingsBtn: document.getElementById("resetSettingsBtn"),
+  };
+
+  const SETTINGS_KEY = "easy_gps_camera_settings_v1";
+  const MODAL_FOCUSABLE_SELECTOR =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  let activeModal = null;
+  let modalReturnFocus = null;
+
+  const state = {
+    sourceMode: "none", // "camera" | "demo" | "image" | "none"
+    stream: null,
+    facingMode: "environment",
+    videoDevices: [],
+    activeDeviceIndex: -1,
+    isMirrored: false,
+    demoAnimId: null,
+    splitScreen: false,
+    secondaryStream: null,
+    secondarySourceMode: "none", // "camera" | "demo" | "none"
+    secondaryDeviceId: null,
+    secondaryIsMirrored: false,
+    secondaryDemoAnimId: null,
+    primaryLabel: "CAM 1",
+    secondaryLabel: "CAM 2",
+
+    gps: {
+      mode: "locating", // "live" | "locating" | "manual" | "error"
+      lat: null,
+      lon: null,
+      accuracy: null,
+      altitude: null,
+      address: "Acquiring satellite fix & address...",
+      customNote: "",
+      watchId: null,
+      lastGeocodeLat: null,
+      lastGeocodeLon: null,
+      lastGeocodeTime: 0,
+      errorMessage: "",
+    },
+
+    photos: [], // [{ id, mediaType, dataUrl, blob, objectUrl, ... }]
+    currentPreviewIndex: 0,
+    toastTimer: null,
+    recording: {
+      active: false,
+      starting: false,
+      recorder: null,
+      chunks: [],
+      animId: null,
+      timerId: null,
+      startedAt: 0,
+      mimeType: "video/webm",
+      posterDataUrl: "",
+    },
+    settings: {
+      showStamp: true,
+      showMiniMap: true,
+      overlayBgOpacity: 0.5,
+      showGrid: false,
+      shutterSound: true,
+      recordVideoAudio: false,
+      flashOn: false,
+      ratio: "full", // "full" | "4:3" | "1:1" | "16:9"
+      timerSec: 0, // 0 | 3 | 10
+    },
+    countdownTimerId: null,
+  };
+
+  // ---------- Utilities ----------
+
+  function showToast(message, durationMs = 2400) {
+    elements.toast.textContent = message;
+    elements.toast.hidden = false;
+    clearTimeout(state.toastTimer);
+    state.toastTimer = setTimeout(() => {
+      elements.toast.hidden = true;
+    }, durationMs);
+  }
+
+  function openModal(modal) {
+    modalReturnFocus = document.activeElement;
+    activeModal = modal;
+    modal.hidden = false;
+    const focusable = Array.from(modal.querySelectorAll(MODAL_FOCUSABLE_SELECTOR)).find(
+      (element) => element.getClientRects().length > 0
+    );
+    if (focusable) focusable.focus();
+  }
+
+  function closeModal(modal) {
+    modal.hidden = true;
+    if (activeModal !== modal) return;
+
+    activeModal = null;
+    if (modalReturnFocus && document.contains(modalReturnFocus)) {
+      modalReturnFocus.focus();
+    }
+    modalReturnFocus = null;
+  }
+
+  function formatTimestamp(date = new Date()) {
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const d = String(date.getDate()).padStart(2, "0");
+    const m = months[date.getMonth()];
+    const y = date.getFullYear();
+    const hh = String(date.getHours()).padStart(2, "0");
+    const mm = String(date.getMinutes()).padStart(2, "0");
+    const ss = String(date.getSeconds()).padStart(2, "0");
+    return `${d} ${m} ${y}, ${hh}:${mm}:${ss}`;
+  }
+
+  function formatFilename(date = new Date(), ext = "jpg") {
+    const pad = (n) => String(n).padStart(2, "0");
+    return (
+      `easy-gps-camera-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}` +
+      `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}.${ext}`
+    );
+  }
+
+  function formatDuration(seconds) {
+    const mins = String(Math.floor(seconds / 60)).padStart(2, "0");
+    const secs = String(seconds % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  }
+
+  function formatCoord(value, posLabel, negLabel) {
+    if (typeof value !== "number" || Number.isNaN(value)) return "--.------";
+    const hemi = value >= 0 ? posLabel : negLabel;
+    return `${Math.abs(value).toFixed(6)}° ${hemi}`;
+  }
+
+  function formatCoordsLine(lat, lon) {
+    if (typeof lat !== "number" || typeof lon !== "number") {
+      return "Lat: --.------   Lon: --.------";
+    }
+    return `Lat: ${formatCoord(lat, "N", "S")}   Lon: ${formatCoord(lon, "E", "W")}`;
+  }
+
+  function haversineMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function playShutterSound() {
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(920, ctx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(220, ctx.currentTime + 0.055);
+      gain.gain.setValueAtTime(0.14, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.065);
+      setTimeout(() => ctx.close().catch(() => {}), 150);
+    } catch {
+      // Audio playback may be blocked or unsupported
+    }
+  }
+
+  function dataUrlToBlob(dataUrl) {
+    const [header, base64] = dataUrl.split(",");
+    const mimeMatch = header.match(/:(.*?);/);
+    const mime = mimeMatch ? mimeMatch[1] : "image/jpeg";
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mime });
+  }
+
+  // ---------- IndexedDB Photo Storage ----------
+
+  function openPhotoDb() {
+    return new Promise((resolve, reject) => {
+      if (!("indexedDB" in window)) {
+        reject(new Error("IndexedDB unavailable"));
+        return;
+      }
+      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) {
+          db.createObjectStore(DB_STORE, { keyPath: "id" });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function loadStoredPhotos() {
+    try {
+      const db = await openPhotoDb();
+      const items = await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readonly");
+        const req = tx.objectStore(DB_STORE).getAll();
+        let storedItems = [];
+        req.onsuccess = () => {
+          storedItems = req.result || [];
+        };
+        req.onerror = () => reject(req.error);
+        tx.oncomplete = () => resolve(storedItems);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      items.sort((a, b) => b.createdAt - a.createdAt);
+      for (const item of items) {
+        if (item.mediaType === "video" && item.blob instanceof Blob) {
+          item.objectUrl = URL.createObjectURL(item.blob);
+        }
+      }
+      state.photos = items;
+      updatePreviewButtonUI();
+      return true;
+    } catch {
+      showToast("Couldn't load saved media from this device.", 5000);
+      return false;
+    }
+  }
+
+  async function savePhotoToDb(photo) {
+    try {
+      const db = await openPhotoDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readwrite");
+        tx.objectStore(DB_STORE).put(photo);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function deletePhotoFromDb(id) {
+    try {
+      const db = await openPhotoDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(DB_STORE, "readwrite");
+        tx.objectStore(DB_STORE).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  // ---------- Camera & Fallback Viewfinder ----------
+
+  function stopDemoAnimation() {
+    if (state.demoAnimId !== null) {
+      cancelAnimationFrame(state.demoAnimId);
+      state.demoAnimId = null;
+    }
+  }
+
+  function stopSecondaryDemoAnimation() {
+    if (state.secondaryDemoAnimId !== null) {
+      cancelAnimationFrame(state.secondaryDemoAnimId);
+      state.secondaryDemoAnimId = null;
+    }
+  }
+
+  function stopCameraStream() {
+    if (state.stream) {
+      for (const track of state.stream.getTracks()) {
+        track.stop();
+      }
+      state.stream = null;
+    }
+    elements.cameraVideo.srcObject = null;
+  }
+
+  function stopSecondaryStream() {
+    if (state.secondaryStream) {
+      for (const track of state.secondaryStream.getTracks()) {
+        track.stop();
+      }
+      state.secondaryStream = null;
+    }
+    elements.cameraVideoSecondary.srcObject = null;
+  }
+
+  function isFrontCameraLabel(label) {
+    return /front|user|selfie|facetime/i.test(label || "");
+  }
+
+  function isRearCameraLabel(label) {
+    return /back|rear|environment|world/i.test(label || "");
+  }
+
+  function getCameraPaneLabel(videoTrack, fallback) {
+    if (!videoTrack) return fallback;
+    const settings = typeof videoTrack.getSettings === "function" ? videoTrack.getSettings() : {};
+    if (settings.facingMode === "user" || isFrontCameraLabel(videoTrack.label)) return "FRONT";
+    if (settings.facingMode === "environment" || isRearCameraLabel(videoTrack.label)) return "REAR";
+    return fallback;
+  }
+
+  function updateSplitUI() {
+    elements.cameraStage.classList.toggle("is-split", state.splitScreen);
+    elements.secondaryPane.hidden = !state.splitScreen;
+    elements.primaryCamBadge.hidden = !state.splitScreen;
+    elements.primaryCamBadge.textContent = state.primaryLabel;
+    elements.secondaryCamBadge.textContent = state.secondaryLabel;
+    elements.splitCameraBtn.classList.toggle("is-active", state.splitScreen);
+    elements.splitCameraBtn.setAttribute("aria-pressed", String(state.splitScreen));
+    elements.splitCameraBtn.title = state.splitScreen
+      ? "Exit split screen view"
+      : "Open both cameras in split screen view";
+    if (elements.toggleSplitView) {
+      elements.toggleSplitView.checked = state.splitScreen;
+    }
+
+    const bothLiveCameras =
+      state.splitScreen && state.sourceMode === "camera" && state.secondarySourceMode === "camera";
+    const switchLabel = elements.switchCameraBtn.querySelector(".dock-label");
+    if (switchLabel) {
+      switchLabel.textContent = bothLiveCameras ? "Swap" : "Flip";
+    }
+    elements.switchCameraBtn.title = bothLiveCameras
+      ? "Swap top and bottom cameras"
+      : "Switch front / rear camera";
+  }
+
+  async function refreshVideoDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      state.videoDevices = devices.filter((d) => d.kind === "videoinput");
+    } catch {
+      state.videoDevices = [];
+    }
+  }
+
+  async function startCamera(options = {}) {
+    stopDemoAnimation();
+    elements.sampleImage.hidden = true;
+    elements.demoCanvas.hidden = true;
+    elements.cameraVideo.hidden = false;
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCameraFallback(
+        "Camera API is unavailable in this browser context (requires HTTPS or localhost). You can still test with Demo Viewfinder or Upload Photo."
+      );
+      return false;
+    }
+
+    stopCameraStream();
+
+    const videoConstraints = {
+      width: { ideal: 1920 },
+      height: { ideal: 1080 },
+    };
+
+    if (options.deviceId) {
+      videoConstraints.deviceId = { exact: options.deviceId };
+    } else {
+      videoConstraints.facingMode = { ideal: state.facingMode };
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: videoConstraints,
+        audio: false,
+      });
+
+      state.stream = stream;
+      state.sourceMode = "camera";
+      elements.cameraVideo.srcObject = stream;
+      elements.cameraFallback.hidden = true;
+
+      const [videoTrack] = stream.getVideoTracks();
+      const settings = videoTrack ? videoTrack.getSettings() : {};
+      if (settings.facingMode) {
+        state.facingMode = settings.facingMode;
+      }
+
+      const label = (videoTrack && videoTrack.label ? videoTrack.label : "").toLowerCase();
+      state.isMirrored = state.facingMode === "user" || label.includes("front");
+      elements.cameraVideo.classList.toggle("mirrored", state.isMirrored);
+      state.primaryLabel = getCameraPaneLabel(videoTrack, state.isMirrored ? "FRONT" : "REAR");
+
+      await refreshVideoDevices();
+      if (settings.deviceId) {
+        const idx = state.videoDevices.findIndex((d) => d.deviceId === settings.deviceId);
+        if (idx !== -1) state.activeDeviceIndex = idx;
+      }
+
+      await elements.cameraVideo.play().catch(() => {});
+      applyFlashTorch(state.settings.flashOn);
+      applySettings();
+      updateSplitUI();
+      return true;
+    } catch (err) {
+      let msg = "Allow camera permission to start live GPS photography, or test using a demo viewfinder / uploaded photo.";
+      if (err && err.name === "NotFoundError") {
+        msg = "No camera device was detected. Use Demo Viewfinder or Upload Photo to test GPS photo stamping.";
+      } else if (err && err.name === "NotAllowedError") {
+        msg = "Camera permission was denied. Enable camera access in browser settings or test with Demo Viewfinder / Upload Photo.";
+      } else if (err && err.name === "NotReadableError") {
+        msg = "Camera is currently in use by another application. Close the other app or use Demo Viewfinder.";
+      }
+      showCameraFallback(msg);
+      return false;
+    }
+  }
+
+  function showCameraFallback(message) {
+    if (state.splitScreen) {
+      disableSplitScreen(true);
+    }
+    state.sourceMode = "none";
+    elements.cameraStatusText.textContent = message;
+    elements.cameraFallback.hidden = false;
+    applySettings();
+  }
+
+  function startDemoViewfinder() {
+    stopCameraStream();
+    stopDemoAnimation();
+    state.sourceMode = "demo";
+    state.isMirrored = false;
+
+    elements.cameraFallback.hidden = true;
+    elements.cameraVideo.hidden = true;
+    elements.sampleImage.hidden = true;
+    elements.demoCanvas.hidden = false;
+
+    const canvas = elements.demoCanvas;
+    canvas.width = 1080;
+    canvas.height = 1440;
+    const ctx = canvas.getContext("2d");
+
+    function drawFrame(now) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = now * 0.001;
+
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+      sky.addColorStop(0, "#090d16");
+      sky.addColorStop(0.55, "#111c33");
+      sky.addColorStop(1, "#1e293b");
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, h);
+
+      // Minimalist mountain horizon
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.62);
+      ctx.lineTo(w * 0.22, h * 0.45);
+      ctx.lineTo(w * 0.46, h * 0.56);
+      ctx.lineTo(w * 0.72, h * 0.41);
+      ctx.lineTo(w, h * 0.58);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Foreground terrain
+      const ground = ctx.createLinearGradient(0, h * 0.58, 0, h);
+      ground.addColorStop(0, "#0b101b");
+      ground.addColorStop(1, "#050608");
+      ctx.fillStyle = ground;
+      ctx.fillRect(0, h * 0.6, w, h * 0.4);
+
+      // Subtle camera rule-of-thirds grid
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.lineWidth = 1.5;
+      for (const frac of [1 / 3, 2 / 3]) {
+        ctx.beginPath();
+        ctx.moveTo(w * frac, 0);
+        ctx.lineTo(w * frac, h);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, h * frac);
+        ctx.lineTo(w, h * frac);
+        ctx.stroke();
+      }
+
+      // Subtle animated focus reticle
+      const cx = w * 0.5 + Math.sin(t * 0.9) * 18;
+      const cy = h * 0.44 + Math.cos(t * 0.7) * 12;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 40, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+      ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("DEMO VIEWFINDER", w / 2, h * 0.14);
+
+      state.demoAnimId = requestAnimationFrame(drawFrame);
+    }
+
+    state.demoAnimId = requestAnimationFrame(drawFrame);
+    state.primaryLabel = "DEMO 1";
+    applySettings();
+    updateSplitUI();
+    showToast("Demo viewfinder active");
+  }
+
+  function startSecondaryDemoViewfinder(label = "DEMO 2") {
+    stopSecondaryStream();
+    stopSecondaryDemoAnimation();
+    state.secondarySourceMode = "demo";
+    state.secondaryDeviceId = null;
+    state.secondaryIsMirrored = false;
+    state.secondaryLabel = label;
+
+    elements.cameraVideoSecondary.hidden = true;
+    elements.demoCanvasSecondary.hidden = false;
+
+    const canvas = elements.demoCanvasSecondary;
+    canvas.width = 1080;
+    canvas.height = 960;
+    const ctx = canvas.getContext("2d");
+
+    function drawFrame(now) {
+      const w = canvas.width;
+      const h = canvas.height;
+      const t = now * 0.001;
+
+      const bg = ctx.createLinearGradient(0, 0, w, h);
+      bg.addColorStop(0, "#0b1322");
+      bg.addColorStop(0.55, "#112236");
+      bg.addColorStop(1, "#090d16");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.lineWidth = 1.5;
+      for (const frac of [1 / 3, 2 / 3]) {
+        ctx.beginPath();
+        ctx.moveTo(w * frac, 0);
+        ctx.lineTo(w * frac, h);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(0, h * frac);
+        ctx.lineTo(w, h * frac);
+        ctx.stroke();
+      }
+
+      const cx = w * 0.5 + Math.cos(t * 0.85) * 20;
+      const cy = h * 0.5 + Math.sin(t * 0.75) * 14;
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = "rgba(248, 250, 252, 0.42)";
+      ctx.font = "600 18px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("SECONDARY VIEW", w / 2, h * 0.2);
+
+      state.secondaryDemoAnimId = requestAnimationFrame(drawFrame);
+    }
+
+    state.secondaryDemoAnimId = requestAnimationFrame(drawFrame);
+  }
+
+  function handleUploadedPhoto(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      stopCameraStream();
+      stopDemoAnimation();
+      state.sourceMode = "image";
+      state.isMirrored = false;
+      state.primaryLabel = "PHOTO";
+
+      elements.cameraFallback.hidden = true;
+      elements.cameraVideo.hidden = true;
+      elements.demoCanvas.hidden = true;
+      elements.sampleImage.src = String(reader.result);
+      elements.sampleImage.hidden = false;
+      applySettings();
+      updateSplitUI();
+      showToast("Photo loaded into viewfinder");
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function pickSecondaryCameraDevice() {
+    const primaryTrack = state.stream ? state.stream.getVideoTracks()[0] : null;
+    const primarySettings = primaryTrack && typeof primaryTrack.getSettings === "function" ? primaryTrack.getSettings() : {};
+    const primaryId = primarySettings.deviceId;
+    const candidates = state.videoDevices.filter((d) => d.deviceId && d.deviceId !== primaryId);
+    if (candidates.length === 0) return null;
+
+    const primaryIsFront = state.isMirrored || isFrontCameraLabel(primaryTrack && primaryTrack.label);
+    const preferred = candidates.find((d) =>
+      primaryIsFront ? isRearCameraLabel(d.label) : isFrontCameraLabel(d.label)
+    );
+    return preferred || candidates[0];
+  }
+
+  function disableSplitScreen(silent = false) {
+    if (state.recording.active || state.recording.starting) {
+      showToast("Stop recording before exiting split screen");
+      return false;
+    }
+    stopSecondaryStream();
+    stopSecondaryDemoAnimation();
+    state.splitScreen = false;
+    state.secondarySourceMode = "none";
+    state.secondaryDeviceId = null;
+    state.secondaryIsMirrored = false;
+    elements.cameraVideoSecondary.hidden = true;
+    elements.demoCanvasSecondary.hidden = true;
+    updateSplitUI();
+    if (!silent) {
+      showToast("Single camera view");
+    }
+    return true;
+  }
+
+  async function enableSplitScreen() {
+    if (state.recording.active || state.recording.starting) {
+      showToast("Stop recording before switching split screen");
+      return false;
+    }
+
+    if (state.sourceMode === "none") {
+      const started = await startCamera();
+      if (!started) {
+        startDemoViewfinder();
+        startSecondaryDemoViewfinder("DEMO 2");
+        state.splitScreen = true;
+        updateSplitUI();
+        showToast("Camera unavailable — split demo view active");
+        return true;
+      }
+    }
+
+    if (state.sourceMode === "camera") {
+      await refreshVideoDevices();
+      const primaryTrack = state.stream ? state.stream.getVideoTracks()[0] : null;
+      state.primaryLabel = getCameraPaneLabel(primaryTrack, state.isMirrored ? "FRONT" : "REAR");
+
+      const secondaryDevice = pickSecondaryCameraDevice();
+      if (secondaryDevice && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+        try {
+          stopSecondaryDemoAnimation();
+          stopSecondaryStream();
+          const secStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              deviceId: { exact: secondaryDevice.deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+            audio: false,
+          });
+          state.secondaryStream = secStream;
+          state.secondarySourceMode = "camera";
+          state.secondaryDeviceId = secondaryDevice.deviceId;
+
+          const [secTrack] = secStream.getVideoTracks();
+          const secSettings = secTrack && typeof secTrack.getSettings === "function" ? secTrack.getSettings() : {};
+          const secLabel = (secTrack && secTrack.label) || secondaryDevice.label || "";
+          state.secondaryIsMirrored = secSettings.facingMode === "user" || isFrontCameraLabel(secLabel);
+          state.secondaryLabel = getCameraPaneLabel(secTrack, state.secondaryIsMirrored ? "FRONT" : "CAM 2");
+
+          elements.demoCanvasSecondary.hidden = true;
+          elements.cameraVideoSecondary.hidden = false;
+          elements.cameraVideoSecondary.srcObject = secStream;
+          elements.cameraVideoSecondary.classList.toggle("mirrored", state.secondaryIsMirrored);
+          await elements.cameraVideoSecondary.play().catch(() => {});
+
+          state.splitScreen = true;
+          updateSplitUI();
+          showToast("Dual camera split view active");
+          return true;
+        } catch {
+          startSecondaryDemoViewfinder("CAM 2 (DEMO)");
+          state.splitScreen = true;
+          updateSplitUI();
+          showToast("Device limits simultaneous cameras — showing preview in 2nd pane", 3400);
+          return true;
+        }
+      }
+
+      startSecondaryDemoViewfinder("CAM 2 (DEMO)");
+      state.splitScreen = true;
+      updateSplitUI();
+      showToast("Only 1 camera detected — showing preview in 2nd pane", 3200);
+      return true;
+    }
+
+    state.primaryLabel = state.sourceMode === "image" ? "PHOTO" : "DEMO 1";
+    startSecondaryDemoViewfinder("DEMO 2");
+    state.splitScreen = true;
+    updateSplitUI();
+    showToast("Split screen view active");
+    return true;
+  }
+
+  async function toggleSplitScreen() {
+    if (state.splitScreen) {
+      disableSplitScreen();
+    } else {
+      await enableSplitScreen();
+    }
+  }
+
+  async function switchCamera() {
+    if (
+      state.splitScreen &&
+      state.sourceMode === "camera" &&
+      state.secondarySourceMode === "camera" &&
+      state.stream &&
+      state.secondaryStream
+    ) {
+      const tempStream = state.stream;
+      state.stream = state.secondaryStream;
+      state.secondaryStream = tempStream;
+
+      const tempMirrored = state.isMirrored;
+      state.isMirrored = state.secondaryIsMirrored;
+      state.secondaryIsMirrored = tempMirrored;
+
+      const tempLabel = state.primaryLabel;
+      state.primaryLabel = state.secondaryLabel;
+      state.secondaryLabel = tempLabel;
+
+      elements.cameraVideo.srcObject = state.stream;
+      elements.cameraVideoSecondary.srcObject = state.secondaryStream;
+      elements.cameraVideo.classList.toggle("mirrored", state.isMirrored);
+      elements.cameraVideoSecondary.classList.toggle("mirrored", state.secondaryIsMirrored);
+      await elements.cameraVideo.play().catch(() => {});
+      await elements.cameraVideoSecondary.play().catch(() => {});
+      applyFlashTorch(state.settings.flashOn);
+      updateSplitUI();
+      showToast("Swapped top & bottom cameras");
+      return;
+    }
+
+    if (state.sourceMode !== "camera") {
+      const ok = await startCamera();
+      if (ok) showToast("Switched to live camera");
+      return;
+    }
+
+    await refreshVideoDevices();
+    if (state.videoDevices.length > 1) {
+      const nextIndex = (state.activeDeviceIndex + 1) % state.videoDevices.length;
+      state.activeDeviceIndex = nextIndex;
+      const nextDevice = state.videoDevices[nextIndex];
+      const ok = await startCamera({ deviceId: nextDevice.deviceId });
+      if (ok) {
+        showToast(nextDevice.label ? `Camera: ${nextDevice.label}` : `Switched camera (${nextIndex + 1}/${state.videoDevices.length})`);
+      }
+      return;
+    }
+
+    const previousMode = state.facingMode;
+    state.facingMode = previousMode === "environment" ? "user" : "environment";
+    const ok = await startCamera();
+    if (ok) {
+      if (state.videoDevices.length === 1) {
+        showToast("Only 1 camera available on this device");
+      } else {
+        showToast(state.facingMode === "user" ? "Front Camera" : "Rear Camera");
+      }
+    }
+  }
+
+  // ---------- GPS & Reverse Geocoding ----------
+
+  function updateGpsUI() {
+    const { mode, lat, lon, accuracy, altitude, address, customNote, errorMessage } = state.gps;
+
+    let statusLabel = "Acquiring GPS signal...";
+    if (mode === "live") {
+      const accText = typeof accuracy === "number" ? `±${Math.round(accuracy)}m` : "Live";
+      elements.gpsAccuracyBadge.textContent = `GPS ${accText}`;
+      statusLabel = `Live Satellite Fix (${accText})`;
+    } else if (mode === "manual") {
+      elements.gpsAccuracyBadge.textContent = "MANUAL";
+      statusLabel = "Manual / Custom Location";
+    } else if (mode === "error") {
+      elements.gpsAccuracyBadge.textContent = "NO GPS";
+      statusLabel = errorMessage || "GPS unavailable";
+    } else {
+      elements.gpsAccuracyBadge.textContent = "Locating...";
+    }
+
+    elements.modalGpsStatus.textContent = statusLabel;
+    elements.settingsGpsStatus.textContent = statusLabel;
+
+    const coordsText = formatCoordsLine(lat, lon);
+    elements.gpsAddress.textContent = address;
+    elements.gpsCoords.textContent = coordsText;
+    elements.gpsExtra.textContent =
+      typeof altitude === "number" ? `Alt: ${altitude.toFixed(1)} m` : "Alt: --";
+
+    if (customNote && customNote.trim()) {
+      elements.gpsCustomNotePreview.textContent = `Note: ${customNote.trim()}`;
+      elements.gpsCustomNotePreview.hidden = false;
+    } else {
+      elements.gpsCustomNotePreview.hidden = true;
+    }
+
+    elements.modalGpsCoords.textContent = coordsText;
+    elements.modalGpsAddress.textContent = address;
+    elements.settingsGpsCoords.textContent = coordsText;
+    elements.settingsGpsAddress.textContent = address;
+
+    const mapsLinks = [elements.openMapsLink, elements.settingsMapsLink];
+    for (const link of mapsLinks) {
+      if (!link) continue;
+      if (typeof lat === "number" && typeof lon === "number") {
+        link.href = `https://www.google.com/maps?q=${lat.toFixed(6)},${lon.toFixed(6)}`;
+        link.removeAttribute("aria-disabled");
+      } else {
+        link.href = "https://maps.google.com";
+        link.setAttribute("aria-disabled", "true");
+      }
+    }
+
+    renderMiniMap();
+  }
+
+  // ---------- Live Mini-Map Preview ----------
+
+  const MAP_ZOOM = 15;
+  const mapTileCache = new Map();
+
+  function drawMiniMapBackdrop(ctx, size, hasFix) {
+    ctx.fillStyle = "#111827";
+    ctx.fillRect(0, 0, size, size);
+
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 1;
+    const step = size / 4;
+    for (let i = 1; i < 4; i += 1) {
+      ctx.beginPath();
+      ctx.moveTo(i * step, 0);
+      ctx.lineTo(i * step, size);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, i * step);
+      ctx.lineTo(size, i * step);
+      ctx.stroke();
+    }
+
+    ctx.strokeStyle = hasFix ? "rgba(56, 189, 248, 0.28)" : "rgba(245, 158, 11, 0.25)";
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size * 0.28, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  function drawMiniMapPin(ctx, cx, cy, isLiveFix) {
+    ctx.save();
+    ctx.fillStyle = isLiveFix ? "rgba(14, 165, 233, 0.26)" : "rgba(245, 158, 11, 0.26)";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = isLiveFix ? "#0ea5e9" : "#f59e0b";
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function getMapTile(z, x, y) {
+    const key = `${z}/${x}/${y}`;
+    const existing = mapTileCache.get(key);
+    if (existing) return existing;
+
+    const entry = { status: "loading", img: null };
+    mapTileCache.set(key, entry);
+
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.referrerPolicy = "no-referrer";
+    img.onload = () => {
+      entry.status = "ready";
+      entry.img = img;
+      renderMiniMap();
+    };
+    img.onerror = () => {
+      entry.status = "error";
+    };
+    img.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/${z}/${y}/${x}`;
+    return entry;
+  }
+
+  function renderMiniMap() {
+    const canvas = elements.gpsMiniMapCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const size = canvas.width;
+    const { lat, lon } = state.gps;
+
+    if (typeof lat !== "number" || typeof lon !== "number") {
+      drawMiniMapBackdrop(ctx, size, false);
+      drawMiniMapPin(ctx, size / 2, size / 2, false);
+      return;
+    }
+
+    drawMiniMapBackdrop(ctx, size, true);
+
+    const clampedLat = Math.max(-85.0511, Math.min(85.0511, lat));
+    const n = 2 ** MAP_ZOOM;
+    const xFloat = ((lon + 180) / 360) * n;
+    const latRad = (clampedLat * Math.PI) / 180;
+    const yFloat = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+
+    const centerTileX = Math.floor(xFloat);
+    const centerTileY = Math.floor(yFloat);
+    const tilePx = 152;
+    const originX = size / 2 - (xFloat - centerTileX) * tilePx;
+    const originY = size / 2 - (yFloat - centerTileY) * tilePx;
+
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const ty = centerTileY + dy;
+        if (ty < 0 || ty >= n) continue;
+        const tx = (((centerTileX + dx) % n) + n) % n;
+        const drawX = originX + dx * tilePx;
+        const drawY = originY + dy * tilePx;
+        if (drawX + tilePx <= 0 || drawX >= size || drawY + tilePx <= 0 || drawY >= size) continue;
+
+        const tile = getMapTile(MAP_ZOOM, tx, ty);
+        if (tile.status === "ready" && tile.img) {
+          ctx.drawImage(tile.img, drawX, drawY, tilePx, tilePx);
+        }
+      }
+    }
+
+    drawMiniMapPin(ctx, size / 2, size / 2, true);
+  }
+
+  async function reverseGeocode(lat, lon, force = false) {
+    const now = Date.now();
+    if (!force && state.gps.lastGeocodeLat !== null) {
+      const moved = haversineMeters(state.gps.lastGeocodeLat, state.gps.lastGeocodeLon, lat, lon);
+      if (moved < 25 && now - state.gps.lastGeocodeTime < 20000) {
+        return;
+      }
+    }
+
+    state.gps.lastGeocodeLat = lat;
+    state.gps.lastGeocodeLon = lon;
+    state.gps.lastGeocodeTime = now;
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 6000);
+
+    try {
+      const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(
+        lat
+      )}&lon=${encodeURIComponent(lon)}&zoom=18&addressdetails=1`;
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" },
+      });
+      if (!response.ok) throw new Error("Geocoder HTTP error");
+      const data = await response.json();
+      if (
+        state.gps.mode === "manual" &&
+        (elements.manualAddressInput.value.trim() || elements.settingsAddressInput.value.trim())
+      ) {
+        return;
+      }
+      if (data && data.display_name) {
+        state.gps.address = data.display_name;
+      } else {
+        state.gps.address = `${formatCoord(lat, "N", "S")}, ${formatCoord(lon, "E", "W")}`;
+      }
+    } catch {
+      if (!state.gps.address || state.gps.address.startsWith("Acquiring")) {
+        state.gps.address = `GPS Coordinates Locked (${formatCoord(lat, "N", "S")}, ${formatCoord(lon, "E", "W")})`;
+      }
+    } finally {
+      clearTimeout(timeoutId);
+      updateGpsUI();
+    }
+  }
+
+  function startGeolocation() {
+    if (!("geolocation" in navigator)) {
+      state.gps.mode = "error";
+      state.gps.errorMessage = "Geolocation API is not supported by this browser.";
+      state.gps.address = "GPS unavailable — tap here to enter location manually.";
+      updateGpsUI();
+      return;
+    }
+
+    if (state.gps.watchId !== null) {
+      navigator.geolocation.clearWatch(state.gps.watchId);
+      state.gps.watchId = null;
+    }
+
+    if (state.gps.mode !== "manual") {
+      state.gps.mode = "locating";
+      state.gps.address = "Acquiring satellite fix & address...";
+      updateGpsUI();
+    }
+
+    state.gps.watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (state.gps.mode === "manual") return;
+        state.gps.mode = "live";
+        state.gps.lat = pos.coords.latitude;
+        state.gps.lon = pos.coords.longitude;
+        state.gps.accuracy = pos.coords.accuracy;
+        state.gps.altitude = pos.coords.altitude;
+        state.gps.errorMessage = "";
+        if (state.gps.address.startsWith("Acquiring") || state.gps.address.startsWith("GPS unavailable")) {
+          state.gps.address = "Resolving street address...";
+        }
+        updateGpsUI();
+        reverseGeocode(pos.coords.latitude, pos.coords.longitude);
+      },
+      (err) => {
+        if (state.gps.mode === "manual") return;
+        state.gps.mode = "error";
+        if (err.code === err.PERMISSION_DENIED) {
+          state.gps.errorMessage = "Location permission denied.";
+          state.gps.address = "Location permission denied — tap here to set manual coordinates.";
+        } else if (err.code === err.TIMEOUT) {
+          state.gps.errorMessage = "Location request timed out.";
+          state.gps.address = "GPS timeout — tap here to retry or set manual coordinates.";
+        } else {
+          state.gps.errorMessage = "Location signal unavailable.";
+          state.gps.address = "GPS signal unavailable — tap here to set manual coordinates.";
+        }
+        updateGpsUI();
+      },
+      {
+        enableHighAccuracy: true,
+        maximumAge: 5000,
+        timeout: 15000,
+      }
+    );
+  }
+
+  // ---------- Canvas Stamp Rendering & Photo Capture ----------
+
+  function wrapCanvasText(ctx, text, maxWidth, maxLines = 2) {
+    const words = String(text || "").split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const lines = [];
+    let current = words[0];
+
+    for (let i = 1; i < words.length; i += 1) {
+      const candidate = `${current} ${words[i]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+        if (lines.length === maxLines - 1) {
+          // Fit remaining words into last line with ellipsis if needed
+          const rest = [current, ...words.slice(i + 1)].join(" ");
+          let truncated = rest;
+          while (ctx.measureText(truncated).width > maxWidth && truncated.length > 4) {
+            truncated = `${truncated.slice(0, -4)}...`;
+          }
+          lines.push(truncated);
+          return lines;
+        }
+      }
+    }
+    lines.push(current);
+    return lines.slice(0, maxLines);
+  }
+
+  function drawRoundedRect(ctx, x, y, w, h, r) {
+    const radius = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + radius, y);
+    ctx.arcTo(x + w, y, x + w, y + h, radius);
+    ctx.arcTo(x + w, y + h, x, y + h, radius);
+    ctx.arcTo(x, y + h, x, y, radius);
+    ctx.arcTo(x, y, x + w, y, radius);
+    ctx.closePath();
+  }
+
+  function drawGpsPin(ctx, cx, cy, size) {
+    ctx.save();
+    ctx.fillStyle = "#38bdf8";
+    ctx.beginPath();
+    ctx.arc(cx, cy - size * 0.15, size * 0.36, Math.PI, 0);
+    ctx.lineTo(cx, cy + size * 0.45);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = "#090a0e";
+    ctx.beginPath();
+    ctx.arc(cx, cy - size * 0.15, size * 0.14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function renderStampOnCanvas(ctx, width, height, timestampStr) {
+    const scale = Math.max(0.75, Math.min(width, height) / 720);
+    const margin = Math.round(18 * scale);
+    const padX = Math.round(18 * scale);
+    const padY = Math.round(16 * scale);
+    const cardWidth = width - margin * 2;
+
+    const mapSize = Math.round(92 * scale);
+    const mapGap = Math.round(16 * scale);
+    const hasMap = Boolean(state.settings.showMiniMap && elements.gpsMiniMapCanvas);
+    const textStartOffset = hasMap ? mapSize + mapGap : 0;
+    const textMaxWidth = cardWidth - padX * 2 - textStartOffset;
+
+    const titleFont = `600 ${Math.round(15 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const addressFont = `600 ${Math.round(19 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+    const metaFont = `500 ${Math.round(15 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
+
+    ctx.font = addressFont;
+    const addressLines = wrapCanvasText(ctx, state.gps.address, textMaxWidth, 2);
+
+    ctx.font = metaFont;
+    const coords = formatCoordsLine(state.gps.lat, state.gps.lon);
+    const altPart = typeof state.gps.altitude === "number" ? `  |  Alt: ${state.gps.altitude.toFixed(1)} m` : "";
+    const metaLine = `${coords}${altPart}  |  ${timestampStr}`;
+    const wrappedMeta = wrapCanvasText(ctx, metaLine, textMaxWidth, 2);
+
+    const hasNote = Boolean(state.gps.customNote && state.gps.customNote.trim());
+    const headerH = Math.round(26 * scale);
+    const lineH = Math.round(25 * scale);
+    const metaH = wrappedMeta.length * Math.round(20 * scale);
+    const noteH = hasNote ? Math.round(24 * scale) : 0;
+    const contentHeight = headerH + addressLines.length * lineH + metaH + noteH + Math.round(10 * scale);
+    const cardHeight = padY * 2 + Math.max(contentHeight, hasMap ? mapSize : 0);
+
+    const cardX = margin;
+    const cardY = height - margin - cardHeight;
+
+    ctx.save();
+
+    // Card background
+    drawRoundedRect(ctx, cardX, cardY, cardWidth, cardHeight, Math.round(18 * scale));
+    ctx.fillStyle = "rgba(12, 14, 20, 0.78)";
+    ctx.fill();
+    ctx.lineWidth = Math.max(1, 1.5 * scale);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.stroke();
+
+    // Mini-map preview thumbnail on the left
+    if (hasMap) {
+      const mapX = cardX + padX;
+      const mapY = cardY + Math.round((cardHeight - mapSize) / 2);
+      ctx.save();
+      drawRoundedRect(ctx, mapX, mapY, mapSize, mapSize, Math.round(14 * scale));
+      ctx.clip();
+      ctx.drawImage(elements.gpsMiniMapCanvas, mapX, mapY, mapSize, mapSize);
+      ctx.restore();
+
+      drawRoundedRect(ctx, mapX, mapY, mapSize, mapSize, Math.round(14 * scale));
+      ctx.lineWidth = Math.max(1, 1.2 * scale);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+      ctx.stroke();
+    }
+
+    const textX = cardX + padX + textStartOffset;
+    let cursorY = cardY + padY;
+
+    // Header row: Pin + Title + Badge
+    drawGpsPin(ctx, textX + Math.round(8 * scale), cursorY + Math.round(11 * scale), Math.round(20 * scale));
+
+    ctx.font = titleFont;
+    ctx.fillStyle = "rgba(248, 250, 252, 0.9)";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const headerTitle =
+      state.gps.mode === "manual"
+        ? "Easy GPS  •  Manual Location"
+        : "Easy GPS  •  Live Location";
+    ctx.fillText(headerTitle, textX + Math.round(24 * scale), cursorY + Math.round(11 * scale));
+
+    // Accuracy pill
+    const badgeText = elements.gpsAccuracyBadge.textContent || "GPS";
+    ctx.font = `600 ${Math.round(13 * scale)}px sans-serif`;
+    const badgeW = ctx.measureText(badgeText).width + Math.round(18 * scale);
+    const badgeH = Math.round(22 * scale);
+    const badgeX = cardX + cardWidth - padX - badgeW;
+    const badgeY = cursorY;
+    drawRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, Math.round(11 * scale));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fill();
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "center";
+    ctx.fillText(badgeText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
+
+    cursorY += headerH + Math.round(6 * scale);
+
+    // Address lines
+    ctx.font = addressFont;
+    ctx.fillStyle = "#f8fafc";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    for (const line of addressLines) {
+      ctx.fillText(line, textX, cursorY);
+      cursorY += lineH;
+    }
+
+    cursorY += Math.round(4 * scale);
+
+    // Coordinates + Altitude + Timestamp
+    ctx.font = metaFont;
+    ctx.fillStyle = "rgba(248, 250, 252, 0.74)";
+    for (const mLine of wrappedMeta) {
+      ctx.fillText(mLine, textX, cursorY);
+      cursorY += Math.round(20 * scale);
+    }
+
+    if (hasNote) {
+      ctx.font = `600 ${Math.round(15 * scale)}px sans-serif`;
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillText(`Note: ${state.gps.customNote.trim()}`, textX, cursorY + Math.round(2 * scale));
+    }
+
+    ctx.restore();
+  }
+
+  const RATIO_OPTIONS = ["full", "4:3", "1:1", "16:9"];
+  const TIMER_OPTIONS = [0, 3, 10];
+
+  async function applyFlashTorch(enabled) {
+    if (!state.stream) return;
+    const [track] = state.stream.getVideoTracks();
+    if (!track || typeof track.getCapabilities !== "function") return;
+    try {
+      const caps = track.getCapabilities();
+      if (caps && caps.torch) {
+        await track.applyConstraints({ advanced: [{ torch: Boolean(enabled) }] });
+      }
+    } catch {
+      // Torch may not be supported on this camera/browser
+    }
+  }
+
+  function getSelectedRatioNumber() {
+    switch (state.settings.ratio) {
+      case "4:3":
+        return 4 / 3;
+      case "1:1":
+        return 1;
+      case "16:9":
+        return 16 / 9;
+      default:
+        return null;
+    }
+  }
+
+  function computeTargetDimensions(srcW, srcH, maxEdge) {
+    const targetRatio = getSelectedRatioNumber();
+    let w = srcW;
+    let h = srcH;
+
+    if (targetRatio) {
+      const srcRatio = srcW / srcH;
+      if (srcRatio > targetRatio) {
+        w = Math.round(srcH * targetRatio);
+        h = srcH;
+      } else {
+        w = srcW;
+        h = Math.round(srcW / targetRatio);
+      }
+    }
+
+    if (Math.max(w, h) > maxEdge) {
+      const scale = maxEdge / Math.max(w, h);
+      w = Math.round(w * scale);
+      h = Math.round(h * scale);
+    }
+    return { targetW: Math.max(2, w), targetH: Math.max(2, h) };
+  }
+
+  function drawCroppedRect(ctx, sourceEl, srcW, srcH, dx, dy, dw, dh, mirrored) {
+    const targetRatio = dw / dh;
+    const srcRatio = srcW / srcH;
+    let sx = 0;
+    let sy = 0;
+    let sw = srcW;
+    let sh = srcH;
+
+    if (srcRatio > targetRatio) {
+      sw = srcH * targetRatio;
+      sx = (srcW - sw) / 2;
+    } else if (srcRatio < targetRatio) {
+      sh = srcW / targetRatio;
+      sy = (srcH - sh) / 2;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(dx, dy, dw, dh);
+    ctx.clip();
+    if (mirrored) {
+      ctx.translate(dx + dw, dy);
+      ctx.scale(-1, 1);
+      ctx.drawImage(sourceEl, sx, sy, sw, sh, 0, 0, dw, dh);
+    } else {
+      ctx.drawImage(sourceEl, sx, sy, sw, sh, dx, dy, dw, dh);
+    }
+    ctx.restore();
+  }
+
+  function drawCroppedSource(ctx, sourceEl, srcW, srcH, targetW, targetH, mirrored) {
+    drawCroppedRect(ctx, sourceEl, srcW, srcH, 0, 0, targetW, targetH, mirrored);
+  }
+
+  function computeSplitDimensions(maxEdge) {
+    const stageW = elements.cameraStage ? elements.cameraStage.clientWidth : 0;
+    const stageH = elements.cameraStage ? elements.cameraStage.clientHeight : 0;
+    const stageRatio = stageW > 0 && stageH > 0 ? stageW / stageH : 3 / 4;
+    const targetRatio = getSelectedRatioNumber() || stageRatio;
+    if (targetRatio >= 1) {
+      return {
+        targetW: maxEdge,
+        targetH: Math.max(2, Math.round(maxEdge / targetRatio)),
+      };
+    }
+    return {
+      targetW: Math.max(2, Math.round(maxEdge * targetRatio)),
+      targetH: maxEdge,
+    };
+  }
+
+  function drawSplitScene(ctx, targetW, targetH, primary, secondary) {
+    const divider = Math.max(2, Math.round(Math.min(targetW, targetH) * 0.004));
+    const topH = Math.floor((targetH - divider) / 2);
+    const bottomY = topH + divider;
+    const bottomH = targetH - bottomY;
+
+    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
+    ctx.fillRect(0, 0, targetW, targetH);
+
+    if (primary) {
+      drawCroppedRect(
+        ctx,
+        primary.el,
+        primary.w,
+        primary.h,
+        0,
+        0,
+        targetW,
+        topH,
+        state.sourceMode === "camera" && state.isMirrored
+      );
+    }
+    if (secondary) {
+      drawCroppedRect(
+        ctx,
+        secondary.el,
+        secondary.w,
+        secondary.h,
+        0,
+        bottomY,
+        targetW,
+        bottomH,
+        state.secondarySourceMode === "camera" && state.secondaryIsMirrored
+      );
+    }
+  }
+
+  function cancelCountdown() {
+    if (state.countdownTimerId !== null) {
+      clearInterval(state.countdownTimerId);
+      state.countdownTimerId = null;
+      elements.countdownOverlay.hidden = true;
+      elements.countdownOverlay.textContent = "";
+    }
+  }
+
+  function runWithTimer(actionFn) {
+    if (state.countdownTimerId !== null) {
+      cancelCountdown();
+      showToast("Timer cancelled");
+      return;
+    }
+
+    const seconds = state.settings.timerSec;
+    if (!seconds) {
+      actionFn();
+      return;
+    }
+
+    let remaining = seconds;
+    elements.countdownOverlay.textContent = String(remaining);
+    elements.countdownOverlay.hidden = false;
+
+    state.countdownTimerId = setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        cancelCountdown();
+        actionFn();
+      } else {
+        elements.countdownOverlay.textContent = String(remaining);
+      }
+    }, 1000);
+  }
+
+  async function capturePhoto() {
+    const primary = getActiveSource();
+    const secondary = state.splitScreen ? getSecondarySource() : null;
+
+    if (!primary || primary.w === 0 || primary.h === 0 || (state.splitScreen && (!secondary || secondary.w === 0 || secondary.h === 0))) {
+      showToast("Start camera or Demo Viewfinder first");
+      return;
+    }
+
+    // Flash & shutter audio feedback
+    elements.flashOverlay.classList.add("active");
+    requestAnimationFrame(() => {
+      setTimeout(() => elements.flashOverlay.classList.remove("active"), state.settings.flashOn ? 140 : 40);
+    });
+    if (state.settings.shutterSound) {
+      playShutterSound();
+    }
+
+    const { targetW, targetH } = state.splitScreen
+      ? computeSplitDimensions(1920)
+      : computeTargetDimensions(primary.w, primary.h, 1920);
+    const canvas = elements.captureCanvas;
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+
+    if (state.splitScreen) {
+      drawSplitScene(ctx, targetW, targetH, primary, secondary);
+    } else {
+      drawCroppedSource(
+        ctx,
+        primary.el,
+        primary.w,
+        primary.h,
+        targetW,
+        targetH,
+        state.sourceMode === "camera" && state.isMirrored
+      );
+    }
+
+    const now = new Date();
+    const timestampStr = formatTimestamp(now);
+    if (state.settings.showStamp) {
+      renderStampOnCanvas(ctx, targetW, targetH, timestampStr);
+    }
+
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+    const photo = {
+      id: `${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+      mediaType: "photo",
+      dataUrl,
+      createdAt: now.getTime(),
+      timestampText: timestampStr,
+      filename: formatFilename(now, "jpg"),
+      coordsText: formatCoordsLine(state.gps.lat, state.gps.lon),
+      address: state.gps.address,
+      lat: state.gps.lat,
+      lon: state.gps.lon,
+    };
+
+    state.photos.unshift(photo);
+    state.currentPreviewIndex = 0;
+    updatePreviewButtonUI();
+    const saved = await savePhotoToDb(photo);
+    showToast(
+      saved ? "GPS Photo Captured!" : "Photo captured, but it may be lost when you close this tab.",
+      saved ? 2400 : 5000
+    );
+  }
+
+  // ---------- Video Recording ----------
+
+  function getActiveSource() {
+    if (state.sourceMode === "camera" && elements.cameraVideo.videoWidth > 0) {
+      return { el: elements.cameraVideo, w: elements.cameraVideo.videoWidth, h: elements.cameraVideo.videoHeight };
+    }
+    if (state.sourceMode === "demo") {
+      return { el: elements.demoCanvas, w: elements.demoCanvas.width, h: elements.demoCanvas.height };
+    }
+    if (state.sourceMode === "image" && elements.sampleImage.naturalWidth > 0) {
+      return { el: elements.sampleImage, w: elements.sampleImage.naturalWidth, h: elements.sampleImage.naturalHeight };
+    }
+    return null;
+  }
+
+  function getSecondarySource() {
+    if (state.secondarySourceMode === "camera" && elements.cameraVideoSecondary.videoWidth > 0) {
+      return {
+        el: elements.cameraVideoSecondary,
+        w: elements.cameraVideoSecondary.videoWidth,
+        h: elements.cameraVideoSecondary.videoHeight,
+      };
+    }
+    if (state.secondarySourceMode === "demo") {
+      return {
+        el: elements.demoCanvasSecondary,
+        w: elements.demoCanvasSecondary.width,
+        h: elements.demoCanvasSecondary.height,
+      };
+    }
+    return null;
+  }
+
+  function pickVideoMimeType() {
+    if (typeof MediaRecorder === "undefined") return "";
+    const candidates = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+    for (const mime of candidates) {
+      if (MediaRecorder.isTypeSupported(mime)) return mime;
+    }
+    return "";
+  }
+
+  function setRecordingUI(active, starting = false) {
+    elements.recordVideoBtn.classList.toggle("is-recording", active);
+    elements.recordVideoBtn.disabled = starting;
+    elements.recordVideoBtn.setAttribute(
+      "aria-label",
+      starting ? "Waiting for microphone permission" : active ? "Stop recording" : "Record video"
+    );
+    elements.recordVideoLabel.textContent = starting ? "Wait..." : active ? "Stop" : "Video";
+    elements.recordingBadge.hidden = !active;
+  }
+
+  function stopVideoRecording() {
+    if (!state.recording.active) return;
+    if (state.recording.recorder && state.recording.recorder.state !== "inactive") {
+      state.recording.recorder.stop();
+    }
+  }
+
+  async function toggleVideoRecording() {
+    if (state.recording.active) {
+      stopVideoRecording();
+      return;
+    }
+    if (state.recording.starting) return;
+
+    let src = getActiveSource();
+    if (!src || src.w === 0 || src.h === 0) {
+      showToast("Start camera or Demo Mode first");
+      return;
+    }
+
+    if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
+      showToast("Video recording is unsupported in this browser");
+      return;
+    }
+
+    let audioStream = null;
+    if (state.settings.recordVideoAudio) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast("Microphone recording is unsupported in this browser");
+        return;
+      }
+
+      state.recording.starting = true;
+      setRecordingUI(false, true);
+      showToast("Requesting microphone permission...");
+      try {
+        audioStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      } catch (err) {
+        state.recording.starting = false;
+        setRecordingUI(false);
+        showToast(
+          err && err.name === "NotAllowedError"
+            ? "Microphone permission denied; video was not recorded."
+            : "Couldn't access the microphone; video was not recorded."
+        );
+        return;
+      }
+      state.recording.starting = false;
+      setRecordingUI(false);
+
+      src = getActiveSource();
+      if (!src || src.w === 0 || src.h === 0) {
+        for (const track of audioStream.getTracks()) {
+          track.stop();
+        }
+        showToast("Video source is no longer available");
+        return;
+      }
+    }
+
+    const { targetW, targetH } = state.splitScreen
+      ? computeSplitDimensions(1280)
+      : computeTargetDimensions(src.w, src.h, 1280);
+
+    const canvas = elements.videoRecordCanvas;
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      if (audioStream) {
+        for (const track of audioStream.getTracks()) {
+          track.stop();
+        }
+      }
+      showToast("Unable to prepare video recording");
+      return;
+    }
+
+    const drawRecordingFrame = () => {
+      if (state.splitScreen) {
+        drawSplitScene(ctx, targetW, targetH, getActiveSource(), getSecondarySource());
+      } else {
+        const current = getActiveSource();
+        if (current) {
+          drawCroppedSource(
+            ctx,
+            current.el,
+            current.w,
+            current.h,
+            targetW,
+            targetH,
+            state.sourceMode === "camera" && state.isMirrored
+          );
+        }
+      }
+      if (state.settings.showStamp) {
+        renderStampOnCanvas(ctx, targetW, targetH, formatTimestamp(new Date()));
+      }
+      if (state.recording.active) {
+        state.recording.animId = requestAnimationFrame(drawRecordingFrame);
+      }
+    };
+
+    let stream = null;
+    const mimeType = pickVideoMimeType();
+    let recorder;
+    try {
+      stream = canvas.captureStream(30);
+      if (audioStream) {
+        for (const track of audioStream.getAudioTracks()) {
+          stream.addTrack(track);
+        }
+      }
+      recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    } catch {
+      if (stream) {
+        for (const track of stream.getTracks()) {
+          track.stop();
+        }
+      }
+      if (audioStream) {
+        for (const track of audioStream.getTracks()) {
+          track.stop();
+        }
+      }
+      setRecordingUI(false);
+      showToast("Unable to start video recorder");
+      return;
+    }
+
+    state.recording.active = true;
+    state.recording.chunks = [];
+    state.recording.startedAt = Date.now();
+    try {
+      drawRecordingFrame();
+      state.recording.posterDataUrl = canvas.toDataURL("image/jpeg", 0.78);
+    } catch {
+      state.recording.active = false;
+      cancelAnimationFrame(state.recording.animId);
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      setRecordingUI(false);
+      showToast("Unable to prepare video recording");
+      return;
+    }
+    state.recording.recorder = recorder;
+    state.recording.mimeType = recorder.mimeType || mimeType || "video/webm";
+
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) {
+        state.recording.chunks.push(e.data);
+      }
+    };
+
+    recorder.onstop = async () => {
+      state.recording.active = false;
+      cancelAnimationFrame(state.recording.animId);
+      clearInterval(state.recording.timerId);
+      setRecordingUI(false);
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+
+      const blob = new Blob(state.recording.chunks, { type: state.recording.mimeType });
+      state.recording.chunks = [];
+      if (blob.size === 0) return;
+
+      const now = new Date();
+      const ext = state.recording.mimeType.includes("mp4") ? "mp4" : "webm";
+      const durationSec = Math.max(1, Math.round((Date.now() - state.recording.startedAt) / 1000));
+      const videoItem = {
+        id: `${now.getTime()}-${Math.random().toString(36).slice(2, 7)}`,
+        mediaType: "video",
+        blob,
+        objectUrl: URL.createObjectURL(blob),
+        mimeType: state.recording.mimeType,
+        dataUrl: state.recording.posterDataUrl,
+        durationSec,
+        createdAt: now.getTime(),
+        timestampText: `${formatTimestamp(now)} (${formatDuration(durationSec)})`,
+        filename: formatFilename(now, ext),
+        coordsText: formatCoordsLine(state.gps.lat, state.gps.lon),
+        address: state.gps.address,
+        lat: state.gps.lat,
+        lon: state.gps.lon,
+      };
+
+      state.photos.unshift(videoItem);
+      state.currentPreviewIndex = 0;
+      updatePreviewButtonUI();
+      const saved = await savePhotoToDb(videoItem);
+      showToast(
+        saved ? "GPS Video Saved!" : "Video captured, but it may be lost when you close this tab.",
+        saved ? 2400 : 5000
+      );
+    };
+
+    if (state.settings.shutterSound) {
+      playShutterSound();
+    }
+    setRecordingUI(true);
+    elements.recordingTimer.textContent = "00:00";
+    state.recording.timerId = setInterval(() => {
+      const elapsed = Math.floor((Date.now() - state.recording.startedAt) / 1000);
+      elements.recordingTimer.textContent = formatDuration(elapsed);
+    }, 250);
+
+    try {
+      recorder.start(250);
+    } catch {
+      state.recording.active = false;
+      cancelAnimationFrame(state.recording.animId);
+      clearInterval(state.recording.timerId);
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+      setRecordingUI(false);
+      showToast("Unable to start video recorder");
+    }
+  }
+
+  // ---------- Preview & Share ----------
+
+  function updatePreviewButtonUI() {
+    const count = state.photos.length;
+    if (count > 0) {
+      elements.previewThumb.src = state.photos[0].dataUrl;
+      elements.previewThumb.hidden = false;
+      elements.previewPlaceholderIcon.hidden = true;
+      elements.photoCountBadge.textContent = String(count);
+      elements.photoCountBadge.hidden = false;
+    } else {
+      elements.previewThumb.hidden = true;
+      elements.previewThumb.removeAttribute("src");
+      elements.previewPlaceholderIcon.hidden = false;
+      elements.photoCountBadge.hidden = true;
+    }
+  }
+
+  function renderPreviewModal() {
+    const count = state.photos.length;
+    if (count === 0) {
+      elements.modalPreviewVideo.pause();
+      elements.modalPreviewVideo.removeAttribute("src");
+      elements.previewEmptyState.hidden = false;
+      elements.previewBody.hidden = true;
+      return;
+    }
+
+    if (state.currentPreviewIndex >= count) state.currentPreviewIndex = count - 1;
+    if (state.currentPreviewIndex < 0) state.currentPreviewIndex = 0;
+
+    const item = state.photos[state.currentPreviewIndex];
+    elements.previewEmptyState.hidden = true;
+    elements.previewBody.hidden = false;
+
+    if (item.mediaType === "video") {
+      elements.modalPreviewImage.hidden = true;
+      elements.modalPreviewVideo.hidden = false;
+      elements.modalPreviewVideo.poster = item.dataUrl || "";
+      elements.modalPreviewVideo.src = item.objectUrl || "";
+    } else {
+      elements.modalPreviewVideo.pause();
+      elements.modalPreviewVideo.hidden = true;
+      elements.modalPreviewVideo.removeAttribute("src");
+      elements.modalPreviewImage.hidden = false;
+      elements.modalPreviewImage.src = item.dataUrl;
+    }
+
+    elements.modalPhotoCounter.textContent = `${state.currentPreviewIndex + 1} / ${count}`;
+    elements.modalPhotoMeta.textContent = item.timestampText || formatTimestamp(new Date(item.createdAt));
+
+    elements.prevPhotoBtn.disabled = count <= 1;
+    elements.nextPhotoBtn.disabled = count <= 1;
+  }
+
+  function openPreviewModal() {
+    state.currentPreviewIndex = 0;
+    renderPreviewModal();
+    openModal(elements.previewModal);
+  }
+
+  function closePreviewModal() {
+    elements.modalPreviewVideo.pause();
+    closeModal(elements.previewModal);
+  }
+
+  function downloadPhoto(item) {
+    if (!item) return;
+    const link = document.createElement("a");
+    link.href = item.mediaType === "video" ? item.objectUrl : item.dataUrl;
+    link.download = item.filename || (item.mediaType === "video" ? "easy-gps-camera.webm" : "easy-gps-camera.jpg");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    showToast(item.mediaType === "video" ? "Video downloaded" : "Photo downloaded");
+  }
+
+  async function sharePhoto(item) {
+    if (!item) {
+      showToast("Capture a photo or video first to share");
+      return;
+    }
+
+    const mapsUrl =
+      typeof item.lat === "number" && typeof item.lon === "number"
+        ? `https://www.google.com/maps?q=${item.lat.toFixed(6)},${item.lon.toFixed(6)}`
+        : "";
+    const shareText = [
+      "Captured with Easy GPS Camera",
+      item.address,
+      item.coordsText,
+      mapsUrl,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    try {
+      const blob = item.mediaType === "video" && item.blob ? item.blob : dataUrlToBlob(item.dataUrl);
+      const mime = item.mediaType === "video" ? item.mimeType || "video/webm" : "image/jpeg";
+      const file = new File([blob], item.filename || "easy-gps-camera", { type: mime });
+
+      if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({
+          title: "Easy GPS Camera",
+          text: shareText,
+          files: [file],
+        });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+
+    // Fallback when file sharing isn't supported (e.g. desktop browsers)
+    downloadPhoto(item);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText(shareText);
+        showToast("Saved & GPS details copied!");
+        return;
+      } catch {
+        // Ignore clipboard failure
+      }
+    }
+    showToast("Saved (file share unsupported here)");
+  }
+
+  async function deleteCurrentPhoto() {
+    if (state.photos.length === 0) return;
+    const [removed] = state.photos.splice(state.currentPreviewIndex, 1);
+    if (removed && removed.objectUrl) {
+      URL.revokeObjectURL(removed.objectUrl);
+    }
+    updatePreviewButtonUI();
+    renderPreviewModal();
+    if (removed) {
+      const deleted = await deletePhotoFromDb(removed.id);
+      if (!deleted) {
+        showToast("Couldn't delete media from this device; it may return after reload.", 5000);
+        return;
+      }
+    }
+    showToast(removed && removed.mediaType === "video" ? "Video deleted" : "Photo deleted");
+  }
+
+  // ---------- Location Modal ----------
+
+  function openLocationModal() {
+    elements.customNoteInput.value = state.gps.customNote || "";
+    if (typeof state.gps.lat === "number") elements.manualLatInput.value = state.gps.lat.toFixed(6);
+    if (typeof state.gps.lon === "number") elements.manualLonInput.value = state.gps.lon.toFixed(6);
+    updateGpsUI();
+    openModal(elements.locationModal);
+  }
+
+  function closeLocationModal() {
+    closeModal(elements.locationModal);
+  }
+
+  // ---------- Settings Modal ----------
+
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        state.settings = { ...state.settings, ...parsed };
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+    applySettings();
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+    } catch {
+      // Ignore storage write errors
+    }
+  }
+
+  function applySettings() {
+    const { showStamp, showMiniMap, showGrid, shutterSound, flashOn, ratio, timerSec } = state.settings;
+    elements.gpsOverlayCard.hidden = !showStamp;
+    const mapBox = elements.gpsMiniMapCanvas ? elements.gpsMiniMapCanvas.parentElement : null;
+    if (mapBox) mapBox.hidden = !showMiniMap;
+    elements.viewfinderGrid.hidden = !showGrid;
+
+    elements.cameraStage.classList.remove("ratio-4-3", "ratio-1-1", "ratio-16-9");
+    if (ratio === "4:3") elements.cameraStage.classList.add("ratio-4-3");
+    else if (ratio === "1:1") elements.cameraStage.classList.add("ratio-1-1");
+    else if (ratio === "16:9") elements.cameraStage.classList.add("ratio-16-9");
+
+    elements.ratioToolLabel.textContent = ratio === "full" ? "Full" : ratio;
+    elements.ratioToolBtn.title = `Screen ratio: ${ratio === "full" ? "Full" : ratio}`;
+
+    elements.flashToolBtn.classList.toggle("is-active", flashOn);
+    elements.flashToolBtn.setAttribute("aria-pressed", String(flashOn));
+    elements.flashToolBtn.title = `Flash: ${flashOn ? "On" : "Off"}`;
+
+    elements.timerToolBtn.classList.toggle("is-active", timerSec > 0);
+    elements.timerToolBtn.title = timerSec > 0 ? `Timer: ${timerSec}s` : "Timer: Off";
+    elements.timerToolBadge.textContent = `${timerSec}s`;
+    elements.timerToolBadge.hidden = timerSec === 0;
+
+    elements.gridToolBtn.classList.toggle("is-active", showGrid);
+    elements.gridToolBtn.setAttribute("aria-pressed", String(showGrid));
+
+    elements.settingsLiveCameraBtn.classList.toggle("is-active", state.sourceMode === "camera");
+    elements.settingsDemoBtn.classList.toggle("is-active", state.sourceMode === "demo");
+    elements.settingsUploadBtn.classList.toggle("is-active", state.sourceMode === "image");
+
+    if (elements.settingsRatioGroup) {
+      for (const btn of elements.settingsRatioGroup.querySelectorAll("[data-setting-ratio]")) {
+        const active = btn.dataset.settingRatio === ratio;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      }
+    }
+
+    if (elements.settingsTimerGroup) {
+      for (const btn of elements.settingsTimerGroup.querySelectorAll("[data-setting-timer]")) {
+        const active = Number(btn.dataset.settingTimer) === timerSec;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      }
+    }
+
+    elements.toggleFlash.checked = flashOn;
+    if (elements.toggleSplitView) {
+      elements.toggleSplitView.checked = state.splitScreen;
+    }
+    elements.toggleGpsStamp.checked = showStamp;
+    elements.toggleMiniMap.checked = showMiniMap;
+    elements.toggleGrid.checked = showGrid;
+    elements.toggleSound.checked = shutterSound;
+    elements.toggleVideoAudio.checked = state.settings.recordVideoAudio;
+
+    const rawOpacity = Number(state.settings.overlayBgOpacity);
+    const bgOpacity = Number.isFinite(rawOpacity) ? Math.max(0, Math.min(1, rawOpacity)) : 0.5;
+    state.settings.overlayBgOpacity = bgOpacity;
+    elements.gpsOverlayCard.style.setProperty("--gps-card-bg-opacity", String(bgOpacity));
+    if (elements.overlayBgOpacityRange) {
+      elements.overlayBgOpacityRange.value = String(bgOpacity);
+    }
+    if (elements.overlayOpacityValue) {
+      elements.overlayOpacityValue.textContent = bgOpacity.toFixed(2);
+    }
+  }
+
+  function openSettingsModal() {
+    elements.settingsNoteInput.value = state.gps.customNote || "";
+    if (typeof state.gps.lat === "number") elements.settingsLatInput.value = state.gps.lat.toFixed(6);
+    if (typeof state.gps.lon === "number") elements.settingsLonInput.value = state.gps.lon.toFixed(6);
+    applySettings();
+    updateGpsUI();
+    openModal(elements.settingsModal);
+  }
+
+  function closeSettingsModal() {
+    closeModal(elements.settingsModal);
+  }
+
+  function refreshLiveGpsAction() {
+    state.gps.mode = "locating";
+    startGeolocation();
+    showToast("Refreshing live GPS...");
+  }
+
+  async function copyCurrentCoordsAction() {
+    if (typeof state.gps.lat !== "number" || typeof state.gps.lon !== "number") {
+      showToast("No GPS coordinates available yet");
+      return;
+    }
+    const text = `${state.gps.lat.toFixed(6)}, ${state.gps.lon.toFixed(6)} (${state.gps.address})`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Coordinates copied!");
+    } catch {
+      showToast("Clipboard permission denied");
+    }
+  }
+
+  async function applyManualLocationAction(noteText, latStr, lonStr, addrText) {
+    state.gps.customNote = noteText.trim();
+    const latVal = parseFloat(latStr);
+    const lonVal = parseFloat(lonStr);
+    const manualAddr = addrText.trim();
+
+    if (!Number.isNaN(latVal) && !Number.isNaN(lonVal)) {
+      state.gps.mode = "manual";
+      state.gps.lat = Math.max(-90, Math.min(90, latVal));
+      state.gps.lon = Math.max(-180, Math.min(180, lonVal));
+      state.gps.accuracy = null;
+      state.gps.address = manualAddr || "Looking up address...";
+      updateGpsUI();
+      if (!manualAddr) {
+        await reverseGeocode(state.gps.lat, state.gps.lon, true);
+      }
+      showToast("Manual location applied");
+    } else {
+      updateGpsUI();
+      showToast("Custom note updated");
+    }
+  }
+
+  function useLiveGpsAction() {
+    state.gps.mode = "locating";
+    elements.manualAddressInput.value = "";
+    elements.settingsAddressInput.value = "";
+    startGeolocation();
+    showToast("Switched back to live GPS");
+  }
+
+  function resetAllSettings() {
+    state.settings = {
+      showStamp: true,
+      showMiniMap: true,
+      overlayBgOpacity: 0.5,
+      showGrid: false,
+      shutterSound: true,
+      recordVideoAudio: false,
+      flashOn: false,
+      ratio: "full",
+      timerSec: 0,
+    };
+    state.gps.customNote = "";
+    elements.settingsNoteInput.value = "";
+    elements.customNoteInput.value = "";
+    elements.settingsAddressInput.value = "";
+    elements.manualAddressInput.value = "";
+    applyFlashTorch(false);
+    if (state.splitScreen) {
+      disableSplitScreen(true);
+    }
+    applySettings();
+    saveSettings();
+    if (state.gps.mode === "manual") {
+      useLiveGpsAction();
+    } else {
+      updateGpsUI();
+    }
+    showToast("Settings reset to defaults");
+  }
+
+  // ---------- Event Wiring ----------
+
+  function bindEvents() {
+    elements.retryCameraBtn.addEventListener("click", () => startCamera());
+    elements.demoModeBtn.addEventListener("click", startDemoViewfinder);
+    elements.uploadPhotoBtn.addEventListener("click", () => elements.photoUploadInput.click());
+    elements.photoUploadInput.addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) handleUploadedPhoto(file);
+      e.target.value = "";
+    });
+
+    elements.captureBtn.addEventListener("click", () => runWithTimer(capturePhoto));
+    elements.recordVideoBtn.addEventListener("click", () => {
+      if (state.recording.active) {
+        stopVideoRecording();
+      } else {
+        runWithTimer(toggleVideoRecording);
+      }
+    });
+    elements.splitCameraBtn.addEventListener("click", toggleSplitScreen);
+    elements.switchCameraBtn.addEventListener("click", switchCamera);
+
+    elements.flashToolBtn.addEventListener("click", () => {
+      state.settings.flashOn = !state.settings.flashOn;
+      applySettings();
+      saveSettings();
+      applyFlashTorch(state.settings.flashOn);
+      showToast(state.settings.flashOn ? "Flash On" : "Flash Off");
+    });
+
+    elements.ratioToolBtn.addEventListener("click", () => {
+      const idx = RATIO_OPTIONS.indexOf(state.settings.ratio);
+      state.settings.ratio = RATIO_OPTIONS[(idx + 1) % RATIO_OPTIONS.length];
+      applySettings();
+      saveSettings();
+      showToast(`Ratio: ${state.settings.ratio === "full" ? "Full" : state.settings.ratio}`);
+    });
+
+    elements.timerToolBtn.addEventListener("click", () => {
+      const idx = TIMER_OPTIONS.indexOf(state.settings.timerSec);
+      state.settings.timerSec = TIMER_OPTIONS[(idx + 1) % TIMER_OPTIONS.length];
+      applySettings();
+      saveSettings();
+      showToast(state.settings.timerSec > 0 ? `Timer: ${state.settings.timerSec}s` : "Timer: Off");
+    });
+
+    elements.gridToolBtn.addEventListener("click", () => {
+      state.settings.showGrid = !state.settings.showGrid;
+      applySettings();
+      saveSettings();
+    });
+
+    elements.previewBtn.addEventListener("click", openPreviewModal);
+    elements.shareBtn.addEventListener("click", () => sharePhoto(state.photos[0]));
+
+    elements.closePreviewModalBtn.addEventListener("click", closePreviewModal);
+    elements.previewModal.addEventListener("click", (e) => {
+      if (e.target === elements.previewModal) closePreviewModal();
+    });
+    elements.prevPhotoBtn.addEventListener("click", () => {
+      state.currentPreviewIndex = (state.currentPreviewIndex - 1 + state.photos.length) % state.photos.length;
+      renderPreviewModal();
+    });
+    elements.nextPhotoBtn.addEventListener("click", () => {
+      state.currentPreviewIndex = (state.currentPreviewIndex + 1) % state.photos.length;
+      renderPreviewModal();
+    });
+    elements.downloadPhotoBtn.addEventListener("click", () => downloadPhoto(state.photos[state.currentPreviewIndex]));
+    elements.modalShareBtn.addEventListener("click", () => sharePhoto(state.photos[state.currentPreviewIndex]));
+    elements.deletePhotoBtn.addEventListener("click", deleteCurrentPhoto);
+
+    elements.gpsAccuracyBadge.addEventListener("click", openLocationModal);
+    elements.gpsAccuracyBadge.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        openLocationModal();
+      }
+    });
+
+    elements.closeLocationModalBtn.addEventListener("click", closeLocationModal);
+    elements.locationModal.addEventListener("click", (e) => {
+      if (e.target === elements.locationModal) closeLocationModal();
+    });
+
+    elements.refreshGpsBtn.addEventListener("click", refreshLiveGpsAction);
+    elements.copyCoordsBtn.addEventListener("click", copyCurrentCoordsAction);
+
+    elements.manualLocationForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await applyManualLocationAction(
+        elements.customNoteInput.value,
+        elements.manualLatInput.value,
+        elements.manualLonInput.value,
+        elements.manualAddressInput.value
+      );
+      closeLocationModal();
+    });
+
+    elements.clearManualBtn.addEventListener("click", () => {
+      useLiveGpsAction();
+      closeLocationModal();
+    });
+
+    elements.settingsBtn.addEventListener("click", openSettingsModal);
+    elements.closeSettingsModalBtn.addEventListener("click", closeSettingsModal);
+    elements.settingsModal.addEventListener("click", (e) => {
+      if (e.target === elements.settingsModal) closeSettingsModal();
+    });
+
+    elements.settingsLiveCameraBtn.addEventListener("click", async () => {
+      const ok = await startCamera();
+      if (ok) showToast("Live camera active");
+    });
+    elements.settingsDemoBtn.addEventListener("click", () => {
+      startDemoViewfinder();
+    });
+    elements.settingsUploadBtn.addEventListener("click", () => {
+      closeSettingsModal();
+      elements.photoUploadInput.click();
+    });
+
+    elements.settingsRatioGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-setting-ratio]");
+      if (!btn) return;
+      state.settings.ratio = btn.dataset.settingRatio;
+      applySettings();
+      saveSettings();
+    });
+
+    elements.settingsTimerGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-setting-timer]");
+      if (!btn) return;
+      state.settings.timerSec = Number(btn.dataset.settingTimer) || 0;
+      applySettings();
+      saveSettings();
+    });
+
+    elements.toggleSplitView.addEventListener("change", async () => {
+      if (elements.toggleSplitView.checked !== state.splitScreen) {
+        await toggleSplitScreen();
+      }
+    });
+
+    elements.toggleFlash.addEventListener("change", () => {
+      state.settings.flashOn = elements.toggleFlash.checked;
+      applySettings();
+      saveSettings();
+      applyFlashTorch(state.settings.flashOn);
+    });
+
+    elements.toggleGpsStamp.addEventListener("change", () => {
+      state.settings.showStamp = elements.toggleGpsStamp.checked;
+      applySettings();
+      saveSettings();
+    });
+    elements.toggleMiniMap.addEventListener("change", () => {
+      state.settings.showMiniMap = elements.toggleMiniMap.checked;
+      applySettings();
+      saveSettings();
+    });
+    elements.overlayBgOpacityRange.addEventListener("input", () => {
+      state.settings.overlayBgOpacity = parseFloat(elements.overlayBgOpacityRange.value);
+      applySettings();
+      saveSettings();
+    });
+    elements.toggleGrid.addEventListener("change", () => {
+      state.settings.showGrid = elements.toggleGrid.checked;
+      applySettings();
+      saveSettings();
+    });
+    elements.toggleSound.addEventListener("change", () => {
+      state.settings.shutterSound = elements.toggleSound.checked;
+      applySettings();
+      saveSettings();
+    });
+    elements.toggleVideoAudio.addEventListener("change", () => {
+      state.settings.recordVideoAudio = elements.toggleVideoAudio.checked;
+      saveSettings();
+      showToast(
+        state.settings.recordVideoAudio
+          ? "Microphone audio enabled; permission will be requested when recording."
+          : "Microphone audio disabled"
+      );
+    });
+
+    elements.settingsRefreshGpsBtn.addEventListener("click", refreshLiveGpsAction);
+    elements.settingsCopyCoordsBtn.addEventListener("click", copyCurrentCoordsAction);
+    elements.settingsLocationForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await applyManualLocationAction(
+        elements.settingsNoteInput.value,
+        elements.settingsLatInput.value,
+        elements.settingsLonInput.value,
+        elements.settingsAddressInput.value
+      );
+    });
+    elements.settingsUseLiveGpsBtn.addEventListener("click", useLiveGpsAction);
+    elements.resetSettingsBtn.addEventListener("click", resetAllSettings);
+
+    document.addEventListener("keydown", (e) => {
+      if (!activeModal) return;
+
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (activeModal === elements.previewModal) closePreviewModal();
+        else if (activeModal === elements.locationModal) closeLocationModal();
+        else if (activeModal === elements.settingsModal) closeSettingsModal();
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const focusable = Array.from(activeModal.querySelectorAll(MODAL_FOCUSABLE_SELECTOR)).filter(
+          (element) => element.getClientRects().length > 0
+        );
+        if (focusable.length === 0) return;
+
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey && (document.activeElement === first || !activeModal.contains(document.activeElement))) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && (document.activeElement === last || !activeModal.contains(document.activeElement))) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+  }
+
+  // ---------- Init ----------
+
+  function startLiveClock() {
+    const tick = () => {
+      elements.gpsTimestamp.textContent = formatTimestamp(new Date());
+    };
+    tick();
+    setInterval(tick, 1000);
+  }
+
+  async function init() {
+    loadSettings();
+    bindEvents();
+    startLiveClock();
+    updateGpsUI();
+    await loadStoredPhotos();
+    startGeolocation();
+    await startCamera();
+  }
+
+  init();
+})();
+
+  </script>
+</body>
+</html>
